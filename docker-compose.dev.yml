@@ -1,0 +1,22 @@
+# Postgres khusus pengembangan gateway; port berbeda dari DB appManSekolah (5432).
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: wa_gateway_db_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wagw
+      POSTGRES_PASSWORD: wagw
+      POSTGRES_DB: wa_gateway
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - wa_gateway_db_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wagw -d wa_gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+volumes:
+  wa_gateway_db_dev:

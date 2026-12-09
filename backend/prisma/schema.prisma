@@ -1,0 +1,59 @@
+// Skema Fase 0: hanya auth state Baileys dan log pesan uji.
+// Skema penuh (PRD § Model Data) menyusul di Fase 1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Kredensial utama sesi Baileys (AuthenticationCreds), terenkripsi.
+model WaAuthCreds {
+  sessionId String   @id @map("session_id")
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("wa_auth_creds")
+}
+
+/// Signal key store per sesi (pre-key, session, sender-key, lid-mapping, ...), terenkripsi.
+model WaAuthKey {
+  sessionId String   @map("session_id")
+  type      String
+  id        String
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([sessionId, type, id])
+  @@map("wa_auth_key")
+}
+
+/// Log pesan uji Fase 0. Diganti tabel `message` di Fase 1.
+model SpikeMessage {
+  id             BigInt   @id @default(autoincrement())
+  sessionId      String   @map("session_id")
+  waMessageId    String   @unique @map("wa_message_id")
+  remoteJid      String   @map("remote_jid")
+  remoteJidAlt   String?  @map("remote_jid_alt")
+  participant    String?
+  participantAlt String?  @map("participant_alt")
+  fromMe         Boolean  @map("from_me")
+  senderType     String   @map("sender_type")
+  messageType    String?  @map("message_type")
+  text           String?
+  mentionsBot    Boolean  @default(false) @map("mentions_bot")
+  receiverNumber String?  @map("receiver_number")
+  mediaPath      String?  @map("media_path")
+  mediaSha256    String?  @map("media_sha256")
+  mediaMime      String?  @map("media_mime")
+  ack            Int?
+  rawMessage     Json?    @map("raw_message")
+  waTimestamp    DateTime? @map("wa_timestamp")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([sessionId, remoteJid])
+  @@map("spike_message")
+}
