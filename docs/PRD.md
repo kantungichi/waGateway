@@ -93,7 +93,7 @@ Kebutuhan dikelompokkan per area dan diberi kode (FR-A1, FR-B2, dst.) agar mudah
 ### B. Aturan Balas
 
 - FR-B1: Per sesi, AI bisa diaktifkan atau dimatikan.
-- FR-B2: Whitelist kontak diatur di halaman Aturan Balas: admin cukup mengetik nomor telepon (format 08xx atau 628xx dinormalisasi). Chat pribadi dari nomor di whitelist langsung dibalas AI tanpa perlu mention; nomor lain tetap tersimpan di inbox tanpa balasan. Sistem mencocokkan nomor dengan identitas WhatsApp (JID atau LID) saat pesan pertama masuk; cara pencocokan ini diuji di Fase 0.
+- FR-B2: Whitelist kontak diatur di halaman Aturan Balas: admin cukup mengetik nomor telepon (format 08xx atau 628xx dinormalisasi). Chat pribadi dari nomor di whitelist langsung dibalas AI tanpa perlu mention; nomor lain tetap tersimpan di inbox tanpa balasan. Sistem mencocokkan nomor dengan identitas WhatsApp (JID atau LID) saat pesan pertama masuk. Hasil Fase 0: chat pribadi datang dengan `remoteJid` berupa LID (`…@lid`) dan nomor telepon di `remoteJidAlt`; di grup, nomor pengirim ada di `participantAlt`. Pencocokan memakai field `Alt` itu, dengan `getPNForLID` sebagai cadangan. Kunci chat tetap `remoteJid` persis seperti diterima.
 - FR-B3: Whitelist grup diatur terpisah dan berisi ID grup (`...@g.us`) dan nama grup. Agar admin tidak perlu mencari ID sendiri, halaman ini menampilkan daftar grup yang diikuti nomor bot (ID dan nama) untuk dipilih, dan ID juga bisa diketik manual. Di grup terdaftar, AI hanya menjawab saat di-mention oleh anggota grup tersebut; pesan grup lain dan pesan tanpa mention hanya disimpan.
 - FR-B4: Daftar blokir mengalahkan daftar izin.
 - FR-B5: Jam aktif per sesi, diatur di web: "24 jam" atau rentang jam tertentu (misalnya 07.00 sampai 21.00 WIB). Di luar jam, AI diam atau mengirim satu pesan tetap yang bisa diatur.
@@ -146,6 +146,11 @@ Kebutuhan dikelompokkan per area dan diberi kode (FR-A1, FR-B2, dst.) agar mudah
 - FR-G2: PDF dikirim ke model jika di bawah batas (default 20 halaman dan 10 MB); di atas itu AI membalas bahwa dokumen terlalu besar.
 - FR-G3: Voice note dan video disimpan dan ditampilkan; AI membalas pesan sopan yang bisa diatur (misalnya meminta ditulis) atau diam.
 - FR-G4: Media disimpan di disk server dengan batas total dan dibersihkan sesuai retensi.
+- FR-G5: Pasangan SD/HD. WhatsApp mengirim foto dan video HD sebagai dua pesan (temuan Fase 0):
+  - Pesan induk berisi versi SD, ditandai `pairedMediaType` `SD_*_PARENT`.
+  - Pesan anak berisi versi HD, dibungkus `associatedChildMessage` dengan `messageAssociation.associationType` `HD_*_DUAL_UPLOAD`. Pesan ini menunjuk ke induknya lewat `parentMessageKey.id`.
+
+  Pesan anak disimpan sebagai varian HD pada media pesan induk. Ia tidak membuat gelembung inbox baru dan tidak memicu AI. Urutan kedatangan tidak dijamin: bila anak tiba lebih dulu, ia disimpan sebagai yatim lalu ditempelkan saat induknya masuk. AI memakai versi terbaik yang sudah tiba selama jeda gabung (3 sampai 5 detik), dengan HD lebih diutamakan. Gambar selalu diperkecil ke batas tetap (FR-G1), jadi biaya token tidak bergantung pada versi HD atau SD. Bila HD tiba setelah AI dipanggil, model tidak dipanggil ulang.
 
 ### H. Konteks dan Memori
 
@@ -228,7 +233,7 @@ Aplikasi sekolah (appManSekolah) dibuat sendiri, jadi agent tidak membaca seluru
 1. Admin mengirim foto atau PDF bukti transfer ke nomor bot, boleh dengan keterangan (misalnya nama siswa).
 2. Model membaca bukti dan mengekstrak nominal, tanggal, bank pengirim, nama penyetor, nomor rekening, dan nomor referensi.
 3. Agent memanggil `cari_siswa` dan `cek_tagihan_siswa`, lalu menyusun usulan: siswa, tagihan bulan mana yang dilunasi, dan sisanya. Bila siswa tidak jelas, agent bertanya dulu, tidak menebak.
-4. Sebelum mengusulkan, gateway mengecek duplikat: hash file yang sama pernah diproses, atau sudah ada transaksi dengan nominal, tanggal, dan rekening yang sama. Bila ada, usulan ditolak dan admin diberi tahu.
+4. Sebelum mengusulkan, gateway mengecek duplikat: hash file yang sama pernah diproses (dicek terhadap hash SD **dan** HD, karena keduanya berbeda untuk bukti yang sama; FR-G5), atau sudah ada transaksi dengan nominal, tanggal, dan rekening yang sama. Bila ada, usulan ditolak dan admin diberi tahu.
 5. Agent membalas ringkasan dalam bahasa biasa beserta kode persetujuan, misalnya: "Catat Rp900.000 untuk Ahmad (XI-A), IPP Oktober, transfer BCA 3 Des? Balas YA 4821 atau TIDAK 4821."
 6. Setelah admin membalas `YA 4821`, gateway mengunggah bukti, mengirim transaksi, lalu membalas nomor transaksi dan sisa tagihan terbaru.
 
@@ -306,7 +311,7 @@ Basis data PostgreSQL milik gateway sendiri (terpisah dari database SMA dan SMP)
 | `contact` | wa\_id, nama, peran, catatan, access\_level (tanpa tool, baca, baca-tulis), trusted |
 | `chat` | session\_id, tipe (pribadi atau grup), contact\_id, allowlisted, blocked, ai\_paused\_until, needs\_human |
 | `message` | chat\_id, `wa_message_id` (unik), arah, `sender_type` (contact, ai, human\_web, human\_phone), nomor penerima, isi, media\_id, reply\_to, ack, waktu |
-| `media` | message\_id, jenis, mime, ukuran, sha256, path file |
+| `media` | message\_id, jenis, mime, ukuran, sha256, path file, serta varian HD (sha256\_hd, path\_hd, ukuran\_hd, wa\_message\_id\_hd) bila ada (FR-G5) |
 | `persona` dan `persona_version` | nama, isi persona, nomor versi, aktif |
 | `school_connection` | nama (SMA atau SMP), base\_url, kredensial pengguna bot (terenkripsi), token tersimpan dan kedaluwarsanya, panduan untuk agent |
 | `pending_action` | chat\_id, tool, parameter, ringkasan, approval\_code, media\_sha256, status (menunggu, disetujui, ditolak, kedaluwarsa, selesai, gagal), penyetuju, kanal persetujuan (WA atau web), hasil (nomor transaksi), kedaluwarsa pada |
@@ -372,8 +377,8 @@ Bangun bertahap dalam lima fase; Fase 1 sudah menghasilkan bot yang bisa dipakai
 
 | Fase | Cakupan | Selesai bila |
 | --- | --- | --- |
-| 0. Uji kelayakan | Siapkan proyek NestJS dengan Baileys dan satu sesi dengan nomor uji (nomor baru, bukan nomor resmi); uji ganti nomor tanpa kehilangan data; uji kirim dan terima teks, gambar, PDF, voice note; cek penerimaan pesan yang dikirim dari HP; pilih versi Baileys dan penyimpanan auth state | Pesan masuk tertangkap dan balasan terkirim lewat skrip sederhana; sesi pulih setelah restart tanpa scan ulang; versi Baileys dan penyimpanan auth state diputuskan |
-| 1. Inti | Backend, database, login, sesi dan QR atau kode pairing, penerimaan pesan, inbox teks real-time, daftar izin kontak dan grup, persona, panggilan Haiku, pembeda pengirim, jeda otomatis, pencatatan biaya dan anggaran | Nomor di daftar izin bisa mengobrol dengan bot; balasan berlabel AI; membalas dari HP menjeda AI |
+| 0. Uji kelayakan | Siapkan proyek NestJS dengan Baileys dan satu sesi dengan nomor uji (nomor baru, bukan nomor resmi); uji ganti nomor tanpa kehilangan data; uji kirim dan terima teks, gambar, PDF, voice note; cek penerimaan pesan yang dikirim dari HP; pilih versi Baileys dan penyimpanan auth state | Pesan masuk tertangkap dan balasan terkirim lewat skrip sederhana; sesi pulih setelah restart tanpa scan ulang; versi Baileys dan penyimpanan auth state diputuskan. **Selesai 10 Des 2026**: Baileys 7.2.0 dan auth state di Postgres terenkripsi; rincian di `docs/fase0-findings.md` |
+| 1. Inti | Backend, database, login, sesi dan QR atau kode pairing, penerimaan pesan (termasuk penyaringan pesan sistem `protocolMessage` dan pesan anak HD agar tidak memicu AI maupun jeda; FR-G5), inbox teks real-time, daftar izin kontak dan grup, persona, panggilan Haiku, pembeda pengirim, jeda otomatis, pencatatan biaya dan anggaran | Nomor di daftar izin bisa mengobrol dengan bot; balasan berlabel AI; membalas dari HP menjeda AI |
 | 2. Media dan kenyamanan | Gambar dan PDF tampil di inbox dan dipahami AI, pemutar voice note dan video, pencarian dan filter, ringkasan konteks, catatan kontak, ruang uji, riwayat versi persona | Foto dan PDF yang dikirim dibalas sesuai isinya; riwayat bisa dicari |
 | 3. Tool keuangan dan bukti transfer | Pengguna bot di aplikasi sekolah, koneksi SMA dan SMP, empat tool, alur bukti transfer, persetujuan lewat WA dan dashboard, cek duplikat, audit log, tingkat akses per kontak | Bukti transfer uji tercatat benar setelah `YA`; tidak ada transaksi tanpa `YA`; bukti yang sama dikirim dua kali ditolak; sesi SMA tidak bisa membaca data SMP; uji injeksi prompt lolos |
 | 4. Pengerasan | 2FA, cadangan terjadwal dan uji pemulihan, retensi dan hapus data, peringatan kesehatan, akses jarak jauh lewat tunnel (bila diperlukan), uji beban, ekspor CSV, dokumentasi operasional | Uji pemulihan berhasil dan sistem berjalan 7 hari tanpa intervensi |
