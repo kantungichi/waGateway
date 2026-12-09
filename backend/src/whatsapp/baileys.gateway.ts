@@ -35,6 +35,17 @@ const MEDIA_TYPES: Partial<Record<keyof proto.IMessage, MediaKind>> = {
   stickerMessage: 'sticker',
 };
 
+/**
+ * Pesan sistem WhatsApp (sinkronisasi kunci, history sync, dsb.) yang datang
+ * sebagai fromMe; tanpa filter ini mereka salah tercatat sebagai `human_phone`.
+ */
+const SYSTEM_TYPES = new Set<string>(['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo']);
+
+export function isUserContent(m: Pick<WAMessage, 'message'>): boolean {
+  const type = getContentType(normalizeMessageContent(m.message) ?? undefined);
+  return !!type && !SYSTEM_TYPES.has(type);
+}
+
 interface SessionHandle {
   sock: WASocket;
   status: SessionStatus;
@@ -102,7 +113,11 @@ export class BaileysGateway implements WhatsAppGateway {
         }
         this.setStatus(sessionId, 'waiting_qr');
       }
-      if (u.connection === 'open') this.setStatus(sessionId, 'connected', sock.user?.id);
+      if (u.connection === 'open') {
+        // Dasar hitung "sesi sunyi": sejak tersambung, bila belum ada pesan masuk.
+        handle.lastInboundAt ??= new Date();
+        this.setStatus(sessionId, 'connected', sock.user?.id);
+      }
       if (u.connection === 'close') {
         const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
         if (code === DisconnectReason.loggedOut) {
@@ -118,7 +133,7 @@ export class BaileysGateway implements WhatsAppGateway {
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       for (const m of messages) {
-        if (!m.key?.id || !m.message) continue;
+        if (!m.key?.id || !m.message || !isUserContent(m)) continue;
         const parsed = this.parse(sessionId, handle, m);
         if (!parsed.fromMe) handle.lastInboundAt = new Date();
         this.logger.debug({ type, id: m.key.id }, 'messages.upsert');
