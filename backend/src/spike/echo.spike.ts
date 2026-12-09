@@ -48,7 +48,9 @@ const db = new PrismaClient();
 const enc = new EncryptionService();
 const backendSent = new Set<string>();
 
-const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const TZ = process.env.SPIKE_TZ ?? 'Asia/Jakarta';
+const fmtTime = (d: Date) => d.toLocaleTimeString('id-ID', { timeZone: TZ, hour12: false });
+const log = (...a: unknown[]) => console.log(fmtTime(new Date()), ...a);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isGroup = (jid: string) => jid.endsWith('@g.us');
 
@@ -206,13 +208,14 @@ async function main() {
   for (const r of await db.spikeMessage.findMany({ where: { sessionId: SESSION, senderType: 'backend' }, select: { waMessageId: true } }))
     backendSent.add(r.waMessageId);
   log(`Mulai sesi ${SESSION}; nomor yang diizinkan: ${[...ALLOWED].join(', ') || '-'}`);
+  log(`Peringatan sesi sunyi setelah ${SILENCE_MIN} menit tanpa pesan masuk (SPIKE_SILENCE_WARN_MIN); jam log ${TZ}`);
   await gw.start(SESSION, { pairingPhone: PAIR && PAIR !== 'true' ? PAIR : undefined });
 
   // Peringatan "sunyi" (PRD 1c): tersambung tetapi tidak ada pesan masuk.
   setInterval(() => {
     const last = gw.lastInboundAt(SESSION);
     if (gw.status(SESSION) === 'connected' && last && Date.now() - last.getTime() > SILENCE_MIN * 60_000)
-      log(`PERINGATAN: sesi sunyi sejak ${last.toISOString()}`);
+      log(`PERINGATAN: sesi sunyi sejak ${fmtTime(last)} (${Math.floor((Date.now() - last.getTime()) / 60_000)} menit)`);
   }, 60_000).unref();
 }
 
