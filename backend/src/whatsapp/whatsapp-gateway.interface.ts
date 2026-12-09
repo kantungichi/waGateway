@@ -1,3 +1,5 @@
+import type { GatewaySender } from './sender-type';
+
 /**
  * Antarmuka pustaka WhatsApp (PRD keputusan teknis 8) agar Baileys bisa
  * diganti (WAHA, API resmi) tanpa mengubah logika lain.
@@ -14,11 +16,14 @@ export interface IncomingMessage {
   participant?: string;
   participantAlt?: string;
   fromMe: boolean;
-  senderType: 'contact' | 'backend' | 'human_phone';
+  senderType: GatewaySender;
   messageType?: string;
   text?: string;
   mentionsBot: boolean;
+  /** Nomor bot, dinormalkan tanpa sufiks perangkat. */
   receiverJid?: string;
+  pushName?: string;
+  replyToWaId?: string;
   timestamp?: Date;
   media?: { kind: MediaKind; mime?: string; fileName?: string };
   raw: unknown;
@@ -31,7 +36,7 @@ export interface OutgoingContent {
 }
 
 export interface GatewayEvents {
-  onStatus?(sessionId: string, status: SessionStatus, detail?: string): void;
+  onStatus?(sessionId: string, status: SessionStatus, detail?: string): void | Promise<void>;
   onQr?(sessionId: string, qr: string): void;
   onPairingCode?(sessionId: string, code: string): void;
   onMessage?(msg: IncomingMessage): Promise<void> | void;
@@ -44,9 +49,14 @@ export interface WhatsAppGateway {
   /** Putus dari WhatsApp dan hapus kredensial; data pesan tetap (FR-A6). */
   logout(sessionId: string): Promise<void>;
   status(sessionId: string): SessionStatus;
-  send(sessionId: string, jid: string, content: OutgoingContent): Promise<string>;
+  /** Nomor yang sedang tertaut (`62…@s.whatsapp.net`), bila tersambung. */
+  linkedJid(sessionId: string): string | undefined;
+  lastInboundAt(sessionId: string): Date | undefined;
+  /** ID untuk pesan keluar; pemanggil mencatatnya ke DB SEBELUM `send`. */
+  newMessageId(sessionId: string): string;
+  send(sessionId: string, jid: string, content: OutgoingContent, opts?: { messageId?: string }): Promise<string>;
   downloadMedia(sessionId: string, raw: unknown): Promise<Buffer>;
-  markRead(sessionId: string, raw: unknown): Promise<void>;
+  markRead(sessionId: string, raw: unknown[]): Promise<void>;
   setTyping(sessionId: string, jid: string, typing: boolean): Promise<void>;
   listGroups(sessionId: string): Promise<{ id: string; subject: string }[]>;
   resolveLidForPhone(sessionId: string, phoneJid: string): Promise<string | null>;

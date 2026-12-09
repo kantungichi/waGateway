@@ -19,8 +19,10 @@ Baca docs/PRD.md sebelum mengerjakan apa pun. Kerjakan satu fase per sesi.
 Semua dijalankan dari `backend/`. `.env` ada di akar repo; `backend/.env` adalah symlink ke sana.
 - Install: `npm install` (Baileys dikunci `7.2.0`, tanpa `^`)
 - DB dev: Postgres lokal (`~/Projects/appManSekolah/scripts/ensure-db.sh`), database `wa_gateway`; atau `docker compose -f ../docker-compose.dev.yml up -d` (port 5442)
-- Migrasi: `npx prisma migrate dev`
-- Tes: `npm test` (Jest dengan `--experimental-vm-modules`, karena Baileys dan NestJS 12 ESM-only)
+- Migrasi: `npx prisma migrate deploy` (terminal non-interaktif menolak `migrate dev`; buat SQL baru dengan `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`)
+- Seed nilai awal: `npm run seed` (hanya menambah yang belum ada; tidak menimpa perubahan admin)
+- Jalankan: `npm start` (build lalu `node dist/main.js`, API di `http://127.0.0.1:3100/api`)
+- Tes: `npm test` (Jest dengan `--experimental-vm-modules`, karena Baileys dan NestJS 12 ESM-only). `test/reply-flow.spec.ts` memakai Postgres sungguhan dan butuh seed.
 - Lint/typecheck: `npm run lint`
 - Build: `npm run build`
-- Skrip uji Fase 0: `npm run spike` (QR), `npm run spike -- --pair 628xx`, `npm run spike -- --logout`. Hanya membalas `TEST_ALLOWED_JIDS`.
+- Saat uji, AI hanya membalas nomor di daftar izin (Aturan Balas); isi hanya dengan nomor uji.

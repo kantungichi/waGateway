@@ -6,6 +6,7 @@ import {
   fetchLatestWaWebVersion,
   generateMessageIDV2,
   getContentType,
+  jidNormalizedUser,
   makeWASocket,
   normalizeMessageContent,
   type proto,
@@ -135,7 +136,8 @@ export class BaileysGateway implements WhatsAppGateway {
       for (const m of messages) {
         if (!m.key?.id || !m.message || !isUserContent(m)) continue;
         const parsed = this.parse(sessionId, handle, m);
-        if (!parsed.fromMe) handle.lastInboundAt = new Date();
+        // Notify = pesan baru; append = riwayat/sinkronisasi offline. Keduanya disimpan.
+        if (!parsed.fromMe && type === 'notify') handle.lastInboundAt = new Date();
         this.logger.debug({ type, id: m.key.id }, 'messages.upsert');
         await this.opts.events.onMessage?.(parsed);
       }
@@ -187,7 +189,9 @@ export class BaileysGateway implements WhatsAppGateway {
       messageType: type,
       text: text ?? undefined,
       mentionsBot,
-      receiverJid: me?.id,
+      receiverJid: me?.id ? jidNormalizedUser(me.id) : undefined,
+      pushName: m.pushName ?? undefined,
+      replyToWaId: ctx?.stanzaId ?? undefined,
       timestamp: m.messageTimestamp ? new Date(Number(m.messageTimestamp) * 1000) : undefined,
       media: mediaKind
         ? { kind: mediaKind, mime: inner?.mimetype as string | undefined, fileName: inner?.fileName as string | undefined }
@@ -216,6 +220,15 @@ export class BaileysGateway implements WhatsAppGateway {
     return this.sessions.get(sessionId)?.lastInboundAt;
   }
 
+  linkedJid(sessionId: string): string | undefined {
+    const id = this.sessions.get(sessionId)?.sock.user?.id;
+    return id ? jidNormalizedUser(id) : undefined;
+  }
+
+  newMessageId(sessionId: string): string {
+    return generateMessageIDV2(this.get(sessionId).sock.user?.id);
+  }
+
   async stop(sessionId: string) {
     const h = this.sessions.get(sessionId);
     if (!h) return;
@@ -231,11 +244,11 @@ export class BaileysGateway implements WhatsAppGateway {
     this.setStatus(sessionId, 'logged_out', 'logout dari backend');
   }
 
-  async send(sessionId: string, jid: string, content: OutgoingContent): Promise<string> {
+  async send(sessionId: string, jid: string, content: OutgoingContent, opts: { messageId?: string } = {}): Promise<string> {
     const h = this.get(sessionId);
     // ID dibuat sendiri dan dicatat SEBELUM kirim, karena event upsert untuk
     // pesan kita bisa tiba sebelum sendMessage selesai.
-    const messageId = generateMessageIDV2(h.sock.user?.id);
+    const messageId = opts.messageId ?? generateMessageIDV2(h.sock.user?.id);
     h.sentIds.add(messageId);
     const payload = content.image
       ? { image: content.image.buffer, caption: content.image.caption }
@@ -259,8 +272,9 @@ export class BaileysGateway implements WhatsAppGateway {
     });
   }
 
-  async markRead(sessionId: string, raw: unknown) {
-    await this.get(sessionId).sock.readMessages([(raw as WAMessage).key]);
+  async markRead(sessionId: string, raws: unknown[]) {
+    const keys = raws.map((r) => (r as WAMessage).key).filter((k) => k?.id && !k.fromMe);
+    if (keys.length) await this.get(sessionId).sock.readMessages(keys);
   }
 
   async setTyping(sessionId: string, jid: string, typing: boolean) {

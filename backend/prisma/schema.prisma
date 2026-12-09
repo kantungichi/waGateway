@@ -1,5 +1,5 @@
-// Skema Fase 0: hanya auth state Baileys dan log pesan uji.
-// Skema penuh (PRD § Model Data) menyusul di Fase 1.
+// Skema Fase 1 (PRD § Model Data). Tabel Fase 3/4 (school_connection,
+// pending_action, backup_run) menyusul di fasenya.
 
 generator client {
   provider = "prisma-client-js"
@@ -9,6 +9,8 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// ---------- Auth state Baileys (Fase 0) ----------
 
 /// Kredensial utama sesi Baileys (AuthenticationCreds), terenkripsi.
 model WaAuthCreds {
@@ -31,29 +33,272 @@ model WaAuthKey {
   @@map("wa_auth_key")
 }
 
-/// Log pesan uji Fase 0. Diganti tabel `message` di Fase 1.
-model SpikeMessage {
-  id             BigInt   @id @default(autoincrement())
-  sessionId      String   @map("session_id")
-  waMessageId    String   @unique @map("wa_message_id")
-  remoteJid      String   @map("remote_jid")
-  remoteJidAlt   String?  @map("remote_jid_alt")
-  participant    String?
-  participantAlt String?  @map("participant_alt")
-  fromMe         Boolean  @map("from_me")
-  senderType     String   @map("sender_type")
-  messageType    String?  @map("message_type")
-  text           String?
-  mentionsBot    Boolean  @default(false) @map("mentions_bot")
-  receiverNumber String?  @map("receiver_number")
-  mediaPath      String?  @map("media_path")
-  mediaSha256    String?  @map("media_sha256")
-  mediaMime      String?  @map("media_mime")
-  ack            Int?
-  rawMessage     Json?    @map("raw_message")
-  waTimestamp    DateTime? @map("wa_timestamp")
-  createdAt      DateTime @default(now()) @map("created_at")
+// ---------- Admin ----------
 
-  @@index([sessionId, remoteJid])
-  @@map("spike_message")
+model AdminUser {
+  id           Int            @id @default(autoincrement())
+  email        String         @unique
+  passwordHash String         @map("password_hash")
+  totpSecret   String?        @map("totp_secret")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  sessions     AdminSession[]
+
+  @@map("admin_user")
+}
+
+/// Sesi login dashboard; cookie berisi token acak, DB hanya menyimpan hash-nya.
+model AdminSession {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admin_session")
+}
+
+// ---------- WhatsApp ----------
+
+/// Kanal logis (SMA/SMP), bukan nomor (FR-A6). `id` = session_id di tabel auth.
+model WaSession {
+  id                 String    @id
+  name               String
+  linkedNumber       String?   @map("linked_number")
+  status             String    @default("idle")
+  statusDetail       String?   @map("status_detail")
+  lastSeenAt         DateTime? @map("last_seen_at")
+  /// Sesi dinyalakan otomatis saat server hidup.
+  enabled            Boolean   @default(true)
+  aiEnabled          Boolean   @default(true) @map("ai_enabled")
+  personaId          Int?      @map("persona_id")
+  /// `{ "mode": "24h" }` atau `{ "mode": "range", "start": "07:00", "end": "21:00" }`; null = pakai setting global.
+  activeHours        Json?     @map("active_hours")
+  schoolConnectionId Int?      @map("school_connection_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  persona            Persona?  @relation(fields: [personaId], references: [id])
+  contacts           Contact[]
+  chats              Chat[]
+
+  @@map("wa_session")
+}
+
+model Contact {
+  id          Int      @id @default(autoincrement())
+  sessionId   String   @map("session_id")
+  /// Nomor telepon sebagai JID (`62…@s.whatsapp.net`).
+  phoneJid    String   @map("phone_jid")
+  lid         String?
+  name        String?
+  pushName    String?  @map("push_name")
+  role        String?
+  notes       String?
+  /// none | read | read_write (Fase 3)
+  accessLevel String   @default("none") @map("access_level")
+  trusted     Boolean  @default(false)
+  allowlisted Boolean  @default(false)
+  blocked     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  session     WaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  chats       Chat[]
+
+  @@unique([sessionId, phoneJid])
+  @@index([sessionId, lid])
+  @@map("contact")
+}
+
+model Chat {
+  id              Int       @id @default(autoincrement())
+  sessionId       String    @map("session_id")
+  /// Kunci chat: `remoteJid` persis seperti diterima (LID untuk pribadi, `@g.us` untuk grup).
+  remoteJid       String    @map("remote_jid")
+  /// private | group
+  type            String
+  contactId       Int?      @map("contact_id")
+  title           String?
+  /// Untuk grup: daftar izin grup (FR-B3). Untuk pribadi, daftar izin ada di `contact`.
+  allowlisted     Boolean   @default(false)
+  blocked         Boolean   @default(false)
+  /// Jeda AI sampai waktu ini. Lihat `aiPausedIndefinitely`.
+  aiPausedUntil   DateTime? @map("ai_paused_until")
+  aiPausedIndefinitely Boolean @default(false) @map("ai_paused_indefinitely")
+  /// Durasi jeda otomatis khusus chat ini (menit); null = pakai setting global.
+  pauseMinutes    Int?      @map("pause_minutes")
+  needsHuman      Boolean   @default(false) @map("needs_human")
+  needsHumanReason String?  @map("needs_human_reason")
+  /// Saat admin mengaktifkan AI lagi; pesan sebelum ini hanya konteks, tidak dibalas atau dicek eskalasi ulang.
+  aiResumedAt     DateTime? @map("ai_resumed_at")
+  lastMessageAt   DateTime? @map("last_message_at")
+  unreadCount     Int       @default(0) @map("unread_count")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  session         WaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  contact         Contact?  @relation(fields: [contactId], references: [id])
+  messages        Message[]
+
+  @@unique([sessionId, remoteJid])
+  @@index([sessionId, lastMessageAt])
+  @@map("chat")
+}
+
+enum SenderType {
+  contact
+  ai
+  human_web
+  human_phone
+
+  @@map("sender_type")
+}
+
+model Message {
+  id             BigInt     @id @default(autoincrement())
+  chatId         Int        @map("chat_id")
+  waMessageId    String     @unique @map("wa_message_id")
+  /// in | out
+  direction      String
+  senderType     SenderType @map("sender_type")
+  /// Pengirim di grup (LID) dan nomornya.
+  participant    String?
+  participantAlt String?    @map("participant_alt")
+  /// Nomor bot yang menerima/mengirim, dinormalkan tanpa sufiks perangkat (FR-A6).
+  receiverNumber String?    @map("receiver_number")
+  messageType    String?    @map("message_type")
+  text           String?
+  mentionsBot    Boolean    @default(false) @map("mentions_bot")
+  replyToWaId    String?    @map("reply_to_wa_id")
+  /// 0 menunggu, 1 server, 2 terkirim, 3 dibaca/diterima, 4 dibaca, 5 diputar; -1 gagal kirim.
+  ack            Int?
+  personaName    String?    @map("persona_name")
+  raw            Json?
+  waTimestamp    DateTime   @default(now()) @map("wa_timestamp")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  chat           Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  media          Media?
+  llmCall        LlmCallLog?
+
+  @@index([chatId, waTimestamp])
+  @@index([chatId, senderType, waTimestamp])
+  @@map("message")
+}
+
+model Media {
+  id            BigInt   @id @default(autoincrement())
+  messageId     BigInt   @unique @map("message_id")
+  /// image | document | audio | video | sticker
+  kind          String
+  mime          String?
+  fileName      String?  @map("file_name")
+  size          Int?
+  sha256        String?
+  path          String?
+  /// Varian HD dari pesan anak `associatedChildMessage` (FR-G5).
+  sha256Hd      String?  @map("sha256_hd")
+  pathHd        String?  @map("path_hd")
+  sizeHd        Int?     @map("size_hd")
+  waMessageIdHd String?  @map("wa_message_id_hd")
+  /// Pesan error bila unduhan gagal.
+  error         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  message       Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([sha256])
+  @@index([sha256Hd])
+  @@map("media")
+}
+
+/// Pesan anak HD yang tiba sebelum induknya (FR-G5); ditempelkan saat induk masuk.
+model MediaOrphan {
+  id                String   @id @map("wa_message_id")
+  sessionId         String   @map("session_id")
+  parentWaMessageId String   @map("parent_wa_message_id")
+  sha256            String?
+  path              String?
+  size              Int?
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([parentWaMessageId])
+  @@map("media_orphan")
+}
+
+// ---------- Persona ----------
+
+model Persona {
+  id        Int              @id @default(autoincrement())
+  name      String
+  /// Isi formulir FR-F1 (peran, bahasa, gaya, panjang, sapaan, boleh, tidak boleh, eskalasi, instruksi bebas).
+  content   Json
+  isDefault Boolean          @default(false) @map("is_default")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+  versions  PersonaVersion[]
+  sessions  WaSession[]
+
+  @@map("persona")
+}
+
+/// Riwayat versi persona (FR-F3); UI-nya Fase 2, barisnya sudah ditulis sejak Fase 1.
+model PersonaVersion {
+  id        Int      @id @default(autoincrement())
+  personaId Int      @map("persona_id")
+  version   Int
+  name      String
+  content   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  persona   Persona  @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+  @@unique([personaId, version])
+  @@map("persona_version")
+}
+
+// ---------- Pengaturan, biaya, audit ----------
+
+/// Semua pengaturan dan teks sistem (FR-J5). Nilai awal dari seed.
+model Setting {
+  key         String   @id
+  /// JSON; untuk secret berisi string terenkripsi.
+  value       Json
+  /// string | number | boolean | json | secret | text
+  type        String
+  group       String
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("setting")
+}
+
+model LlmCallLog {
+  id           BigInt   @id @default(autoincrement())
+  sessionId    String   @map("session_id")
+  chatId       Int?     @map("chat_id")
+  /// Pesan balasan AI yang dihasilkan (bila terkirim).
+  messageId    BigInt?  @unique @map("message_id")
+  model        String
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  cacheReadTokens  Int  @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int  @default(0) @map("cache_write_tokens")
+  costUsd      Decimal  @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  latencyMs    Int      @map("latency_ms")
+  /// ok | error
+  status       String
+  error        String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  message      Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([sessionId, createdAt])
+  @@index([chatId, createdAt])
+  @@map("llm_call_log")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  /// admin:<id> | system | ai
+  actor     String
+  action    String
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("audit_log")
 }

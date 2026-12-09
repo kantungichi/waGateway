@@ -4,17 +4,21 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "spike": "tsc -p tsconfig.json && node dist/spike/echo.spike.js",
+    "start": "tsc -p tsconfig.json && node dist/main.js",
+    "start:prod": "node dist/main.js",
+    "seed": "tsc -p tsconfig.json && node dist/seed/seed.js",
     "test": "NODE_OPTIONS='--experimental-vm-modules --no-warnings' jest",
     "lint": "tsc --noEmit -p tsconfig.json",
     "prisma": "prisma"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
     "@prisma/client": "^6.19.3",
     "@whiskeysockets/baileys": "7.2.0",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^17.0.0",
     "pino": "^10.4.0",
     "qrcode-terminal": "0.12.0",
@@ -22,6 +26,7 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.3",
     "@types/qrcode-terminal": "^0.12.2",
