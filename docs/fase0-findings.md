@@ -1,6 +1,6 @@
 # Temuan Fase 0 — Uji Kelayakan Baileys
 
-Status: **Fase 0 praktis selesai (10 Des 2026 WIB).** Semua baris matriks lulus kecuali video masuk, yang belum ada buktinya di DB. Gambar, PDF, dan voice note masuk sudah terbukti.
+Status: **Fase 0 selesai (10 Des 2026 WIB).** Semua baris matriks uji manual lulus. Kedua keputusan sudah diambil: Baileys 7.2.0, dan auth state disimpan di Postgres terenkripsi.
 
 ## Keputusan
 
@@ -42,7 +42,11 @@ Penyimpangan dari rencana:
 | Sesi sunyi                           | `SPIKE_SILENCE_WARN_MIN=2`, diamkan: muncul peringatan                                                                        | ☐v<br>percobaan pertama: QR muncul (setelah logout dari HP) dan batasnya masih default 60 menit<br>ulang dengan `SPIKE_SILENCE_WARN_MIN=2 npm run spike`: peringatan muncul                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Catatan peninjauan baris yang dicentang, dicek dari tabel `spike_message` dan folder `media/`:
-- **Media masuk:** gambar (`image/jpeg`), PDF (`application/pdf`), dan voice note (`audio/ogg; codecs=opus`) tersimpan di `media/SMA/` dengan sha256. **Video belum ada** di `spike_message` (tidak ada `videoMessage` dari kontak). Uji video masih tersisa; risikonya kecil karena jalurnya sama dengan media lain (`downloadMediaMessage`).
+- **Media masuk: lulus.** Gambar (`image/jpeg`), PDF (`application/pdf`), voice note (`audio/ogg; codecs=opus`), dan video (`video/mp4`) tersimpan di `media/SMA/` dengan sha256.
+- **Video HD datang sebagai dua pesan.** Satu video HD menghasilkan dua baris dan dua file:
+  - Pesan induk: `videoMessage` biasa, SD 478×850, 1,06 MB, `contextInfo.pairedMediaType = SD_VIDEO_PARENT`.
+  - Pesan anak (ID lain): isinya `associatedChildMessage.message.videoMessage`, HD 720×1280, 1,86 MB, `pairedMediaType = HD_VIDEO_CHILD`. Pesan ini menunjuk ke induknya lewat `messageContextInfo.messageAssociation` dengan `associationType = HD_VIDEO_DUAL_UPLOAD` dan `parentMessageKey.id` = ID pesan SD.
+  - **Dampak untuk Fase 1:** pesan anak tidak boleh menjadi gelembung inbox baru dan tidak boleh memicu AI dua kali. Simpan pesan anak sebagai varian HD pada media pesan induk (dicocokkan lewat `parentMessageKey.id`). Pola yang sama kemungkinan berlaku untuk foto HD (`HD_IMAGE_DUAL_UPLOAD`); ini belum diuji. Pesan anak juga bisa datang lebih dulu dari induknya, jadi pencocokannya harus tahan urutan.
 - **Logout dari HP:** log level 50 "stream errored out" adalah log bawaan Baileys untuk `conflict type=device_removed`; itu memang yang diharapkan. Status berubah ke `logged_out`, kredensial dihapus (`wa_auth_creds` kosong), dan tidak ada sambung ulang.
 - **Sesi sunyi: lulus.** Percobaan pertama gagal karena dua hal. Pertama, uji dijalankan setelah logout dari HP, sehingga QR muncul. Kedua, `SPIKE_SILENCE_WARN_MIN` tidak terbaca, jadi batasnya tetap default 60 menit. Setelah diulang dengan `SPIKE_SILENCE_WARN_MIN=2`, peringatan muncul sekitar 2 menit setelah pesan masuk terakhir. Dua perbaikan ikut dibuat. Peringatan sekarang dihitung sejak tersambung, tidak hanya setelah pesan pertama. Saat start, skrip menampilkan batas yang aktif. Jam log juga diubah ke WIB.
 - **Bug ditemukan dan diperbaiki:** pesan sistem `protocolMessage` (sinkronisasi kunci dan riwayat, 17 baris) datang sebagai `fromMe` dan tercatat sebagai `human_phone`. Pesan ini sekarang disaring (`isUserContent`) dan tidak disimpan. Bila tidak disaring, di Fase 1 pesan sistem ini akan memicu jeda AI palsu.
