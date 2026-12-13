@@ -1,0 +1,46 @@
+import { Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import type { AppEvent } from './types';
+
+const TYPES: AppEvent['type'][] = ['message.new', 'message.ack', 'chat.updated', 'session.status', 'session.qr', 'session.pairing_code', 'alert'];
+
+/** Event real-time dari `/api/events` (SSE, FR-C4). Satu koneksi untuk seluruh dashboard. */
+@Injectable({ providedIn: 'root' })
+export class Events {
+  private source: EventSource | null = null;
+  private readonly subject = new Subject<AppEvent>();
+  readonly stream = this.subject.asObservable();
+  readonly connected = signal(false);
+  /** Peringatan terakhir (sesi terputus, anggaran habis, error model) untuk spanduk di atas. */
+  readonly alerts = signal<Extract<AppEvent, { type: 'alert' }>[]>([]);
+
+  start() {
+    if (this.source) return;
+    // EventSource menyambung ulang sendiri bila koneksi putus.
+    const es = new EventSource('/api/events', { withCredentials: true });
+    es.onopen = () => this.connected.set(true);
+    es.onerror = () => this.connected.set(false);
+    for (const t of TYPES) {
+      es.addEventListener(t, (ev) => {
+        try {
+          const e = JSON.parse((ev as MessageEvent<string>).data) as AppEvent;
+          if (e.type === 'alert') this.alerts.update((a) => [e, ...a].slice(0, 5));
+          this.subject.next(e);
+        } catch {
+          /* abaikan data rusak */
+        }
+      });
+    }
+    this.source = es;
+  }
+
+  stop() {
+    this.source?.close();
+    this.source = null;
+    this.connected.set(false);
+  }
+
+  dismiss(i: number) {
+    this.alerts.update((a) => a.filter((_, j) => j !== i));
+  }
+}

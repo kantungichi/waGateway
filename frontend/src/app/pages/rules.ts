@@ -1,0 +1,261 @@
+import { Component, inject, type OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Api, errorText } from '../core/api';
+import { phoneFromJid } from '../core/format';
+import type { ActiveHours, Chat, Contact, GroupInfo, WaSession } from '../core/types';
+import { SettingsForm } from '../shared/settings-form';
+
+/** Halaman Aturan Balas (PRD § B). */
+@Component({
+  selector: 'app-rules',
+  imports: [FormsModule, SettingsForm],
+  template: `
+    <div class="row between wrap">
+      <h2>Aturan Balas</h2>
+      <label>Sesi
+        <select [(ngModel)]="sessionId" (ngModelChange)="load()">
+          @for (s of sessions(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+
+    <div class="grid">
+      <section class="card">
+        <h3>Daftar izin kontak</h3>
+        <p class="small muted">Chat pribadi dari nomor ini dibalas AI tanpa perlu mention. Ketik 08xx atau 628xx.</p>
+        <form class="row wrap gap" (ngSubmit)="addContact()">
+          <input name="phone" placeholder="08xxxxxxxxxx" [(ngModel)]="newPhone" required />
+          <input name="name" placeholder="Nama (opsional)" [(ngModel)]="newName" />
+          <label class="check"><input name="trusted" type="checkbox" [(ngModel)]="newTrusted" /> Tepercaya</label>
+          <button class="primary" type="submit" [disabled]="!newPhone.trim()">Tambah</button>
+        </form>
+        <table class="table">
+          <thead>
+            <tr><th>Nomor</th><th>Nama</th><th>Izin</th><th>Tepercaya</th><th>Blokir</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (c of contacts(); track c.id) {
+              <tr>
+                <td>{{ phone(c.phoneJid) }}</td>
+                <td>{{ c.name || c.pushName || '-' }}</td>
+                <td><input type="checkbox" [checked]="c.allowlisted" (change)="patchContact(c, { allowlisted: $any($event.target).checked })" /></td>
+                <td><input type="checkbox" [checked]="c.trusted" (change)="patchContact(c, { trusted: $any($event.target).checked })" /></td>
+                <td><input type="checkbox" [checked]="c.blocked" (change)="patchContact(c, { blocked: $any($event.target).checked })" /></td>
+                <td><button type="button" class="link danger" (click)="removeContact(c)">Hapus</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="muted">Belum ada nomor.</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <h3>Daftar izin grup</h3>
+          <button type="button" class="link" (click)="loadGroups(true)">Muat ulang daftar grup</button>
+        </div>
+        <p class="small muted">Di grup yang diizinkan, AI hanya menjawab saat di-mention. Pastikan anggota grup boleh menerima balasan AI.</p>
+        <table class="table">
+          <thead>
+            <tr><th>Grup yang diikuti bot</th><th>Izin</th><th>Blokir</th></tr>
+          </thead>
+          <tbody>
+            @for (g of groups(); track g.id) {
+              <tr>
+                <td>{{ g.subject }}<div class="small muted">{{ g.id }}</div></td>
+                <td><input type="checkbox" [checked]="g.allowlisted" (change)="setGroup(g.id, { allowlisted: $any($event.target).checked })" /></td>
+                <td><input type="checkbox" [checked]="g.blocked" (change)="setGroup(g.id, { blocked: $any($event.target).checked })" /></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="3" class="muted">{{ groupsMsg() }}</td></tr>
+            }
+          </tbody>
+        </table>
+        <form class="row wrap gap" (ngSubmit)="addGroupManual()">
+          <input name="jid" placeholder="ID grup manual …@g.us" [(ngModel)]="manualJid" />
+          <button type="submit" [disabled]="!manualJid.trim()">Izinkan</button>
+        </form>
+        @if (extraGroups().length) {
+          <p class="small muted">Grup terdaftar yang tidak ada di daftar bot:</p>
+          <ul class="small">
+            @for (g of extraGroups(); track g.id) {
+              <li>{{ g.title || g.remoteJid }} — {{ g.allowlisted ? 'diizinkan' : '' }} {{ g.blocked ? 'diblokir' : '' }}</li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="card">
+        <h3>Jam aktif sesi</h3>
+        <p class="small muted">Di luar jam aktif, AI diam atau mengirim pesan di luar jam (lihat bawah).</p>
+        <label class="check"><input type="radio" name="hm" value="default" [(ngModel)]="hoursMode" /> Ikut bawaan</label>
+        <label class="check"><input type="radio" name="hm" value="24h" [(ngModel)]="hoursMode" /> 24 jam</label>
+        <label class="check"><input type="radio" name="hm" value="range" [(ngModel)]="hoursMode" /> Rentang jam (WIB)</label>
+        @if (hoursMode === 'range') {
+          <div class="row gap">
+            <input type="time" [(ngModel)]="hoursStart" /> sampai <input type="time" [(ngModel)]="hoursEnd" />
+          </div>
+        }
+        <button type="button" (click)="saveHours()">Simpan jam aktif</button>
+        @if (hoursMsg()) {
+          <span class="small ok">{{ hoursMsg() }}</span>
+        }
+      </section>
+
+      <section class="card">
+        <h3>Batas, eskalasi, dan di luar jam</h3>
+        <app-settings-form [keys]="ruleKeys" />
+      </section>
+    </div>
+  `,
+})
+export class RulesPage implements OnInit {
+  private readonly api = inject(Api);
+
+  readonly ruleKeys = [
+    'reply.limit_per_hour',
+    'escalation.keywords',
+    'off_hours.mode',
+    'text.off_hours',
+    'off_hours.cooldown_hours',
+    'hours.default',
+    'hours.timezone',
+    'reply.max_age_min',
+  ];
+
+  readonly sessions = signal<WaSession[]>([]);
+  readonly contacts = signal<Contact[]>([]);
+  readonly groups = signal<GroupInfo[]>([]);
+  readonly extraGroups = signal<Chat[]>([]);
+  readonly groupsMsg = signal('Memuat…');
+  readonly error = signal('');
+  readonly hoursMsg = signal('');
+  sessionId = '';
+  newPhone = '';
+  newName = '';
+  newTrusted = false;
+  manualJid = '';
+  hoursMode: 'default' | '24h' | 'range' = 'default';
+  hoursStart = '07:00';
+  hoursEnd = '21:00';
+
+  readonly phone = phoneFromJid;
+
+  async ngOnInit() {
+    const list = await this.api.sessions();
+    this.sessions.set(list);
+    this.sessionId = list.find((s) => s.liveStatus === 'connected')?.id ?? list[0]?.id ?? '';
+    await this.load();
+  }
+
+  async load() {
+    if (!this.sessionId) return;
+    this.error.set('');
+    const s = this.sessions().find((x) => x.id === this.sessionId);
+    this.readHours(s?.activeHours ?? null);
+    await Promise.all([this.loadContacts(), this.loadGroups(false)]);
+  }
+
+  private readHours(h: ActiveHours | null) {
+    this.hoursMode = h ? h.mode : 'default';
+    if (h?.mode === 'range') {
+      this.hoursStart = (h.start ?? '07:00').replace('.', ':').padStart(5, '0');
+      this.hoursEnd = (h.end ?? '21:00').replace('.', ':').padStart(5, '0');
+    }
+  }
+
+  private async loadContacts() {
+    this.contacts.set(await this.api.ruleContacts(this.sessionId));
+  }
+
+  async loadGroups(refresh: boolean) {
+    this.groupsMsg.set('Memuat…');
+    try {
+      const [live, registered] = await Promise.all([this.api.groups(this.sessionId, refresh), this.api.ruleGroups(this.sessionId)]);
+      this.groups.set(live);
+      const liveIds = new Set(live.map((g) => g.id));
+      this.extraGroups.set(registered.filter((g) => !liveIds.has(g.remoteJid)));
+      this.groupsMsg.set('Bot belum ikut grup apa pun.');
+    } catch (e) {
+      this.groups.set([]);
+      this.groupsMsg.set(`Daftar grup tidak terbaca: ${errorText(e)}`);
+    }
+  }
+
+  private async run(fn: () => Promise<unknown>) {
+    this.error.set('');
+    try {
+      await fn();
+    } catch (e) {
+      this.error.set(errorText(e));
+    }
+  }
+
+  addContact() {
+    return this.run(async () => {
+      await this.api.addRuleContact({ sessionId: this.sessionId, phone: this.newPhone, name: this.newName || undefined, trusted: this.newTrusted });
+      this.newPhone = this.newName = '';
+      this.newTrusted = false;
+      await this.loadContacts();
+    });
+  }
+
+  patchContact(c: Contact, body: Partial<Pick<Contact, 'allowlisted' | 'blocked' | 'trusted'>>) {
+    if (body.blocked && !confirm('Blokir nomor ini? AI tidak akan membalasnya walaupun ada di daftar izin.')) {
+      void this.loadContacts();
+      return;
+    }
+    return this.run(async () => {
+      await this.api.updateRuleContact(c.id, body);
+      await this.loadContacts();
+    });
+  }
+
+  removeContact(c: Contact) {
+    if (!confirm(`Hapus ${phoneFromJid(c.phoneJid)} dari daftar? Riwayat chat tetap tersimpan.`)) return;
+    return this.run(async () => {
+      await this.api.clearRuleContact(c.id);
+      await this.loadContacts();
+    });
+  }
+
+  setGroup(groupJid: string, flags: { allowlisted?: boolean; blocked?: boolean }) {
+    const g = this.groups().find((x) => x.id === groupJid);
+    const body = { allowlisted: flags.allowlisted ?? g?.allowlisted ?? false, blocked: flags.blocked ?? g?.blocked ?? false };
+    if (flags.allowlisted && !confirm(`Izinkan AI membalas di grup "${g?.subject ?? groupJid}" saat di-mention?`)) {
+      void this.loadGroups(false);
+      return;
+    }
+    return this.run(async () => {
+      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid, title: g?.subject, ...body });
+      await this.loadGroups(false);
+    });
+  }
+
+  addGroupManual() {
+    const jid = this.manualJid.trim();
+    return this.run(async () => {
+      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid: jid, allowlisted: true });
+      this.manualJid = '';
+      await this.loadGroups(false);
+    });
+  }
+
+  saveHours() {
+    // null = ikut setting `hours.default` di bawah.
+    const activeHours: ActiveHours | null =
+      this.hoursMode === 'default' ? null : this.hoursMode === '24h' ? { mode: '24h' } : { mode: 'range', start: this.hoursStart, end: this.hoursEnd };
+    return this.run(async () => {
+      const s = await this.api.updateSession(this.sessionId, { activeHours });
+      this.sessions.update((l) => l.map((x) => (x.id === s.id ? { ...x, activeHours: s.activeHours } : x)));
+      this.hoursMsg.set('Tersimpan');
+      setTimeout(() => this.hoursMsg.set(''), 3000);
+    });
+  }
+}

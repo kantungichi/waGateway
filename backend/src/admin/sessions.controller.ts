@@ -6,7 +6,7 @@ import { body, optBool, optInt, optString } from '../common/validate';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionManager } from '../whatsapp/session-manager.service';
 import { BadRequestException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 /** Halaman Sesi WhatsApp (PRD § A). */
 @Controller('sessions')
@@ -73,7 +73,8 @@ export class SessionsController {
     if (personaId !== undefined) data.persona = personaId === null ? { disconnect: true } : { connect: { id: personaId } };
     if ('activeHours' in b) {
       try {
-        data.activeHours = b.activeHours === null ? undefined : parseActiveHours(b.activeHours);
+        // null = kembali ikut `hours.default`.
+        data.activeHours = b.activeHours === null ? Prisma.DbNull : parseActiveHours(b.activeHours);
       } catch (e) {
         throw new BadRequestException((e as Error).message);
       }

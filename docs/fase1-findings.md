@@ -68,4 +68,28 @@ curl -sS -b jar -H content-type:application/json -d '{"sessionId":"SMA","groupJi
 ```
 
 ## Sesi 1b — Dashboard Angular
-Belum dimulai.
+
+### Yang dibangun (`frontend/`, Angular 22, standalone + signals, tanpa zone.js)
+- **Masuk**: login; bila belum ada admin, halaman ini menjadi setup awal (admin pertama + API key).
+- **Beranda**: status sesi, antrian, error model 24 jam, biaya hari/bulan dibanding anggaran, biaya per sesi, chat termahal, chat butuh manusia.
+- **Inbox**: tiga panel (daftar chat, percakapan, detail). Lencana pengirim selalu tampil (Kontak, AI <persona>, Anda (web), Anda (HP)); klik lencana AI untuk model, token, biaya, waktu respons. Centang ack, real-time lewat SSE, muat bertahap, filter (belum dibaca, butuh manusia, AI dijeda, grup, kontak) dan cari nama/pesan di daftar yang sudah dimuat. Kirim teks dari web, jeda AI (menit/tanpa batas) dengan hitung mundur, aktifkan AI, izin/blokir satu klik, durasi jeda otomatis per chat. Tanda dibaca hanya saat chat dibuka (FR-C7). Media tampil sebagai label (jenis, ukuran, HD).
+- **Sesi WhatsApp**: status langsung, QR (digambar dari SSE), kode pairing, mulai ulang, logout, ganti nomor, nonaktifkan (semua dengan konfirmasi), AI per sesi, persona per sesi.
+- **Aturan Balas**: daftar izin kontak (izin, tepercaya, blokir), grup dari daftar grup bot + input manual, jam aktif per sesi (ikut bawaan / 24 jam / rentang), batas balasan, eskalasi, pesan di luar jam.
+- **Persona**: formulir FR-F1 (label dari setting `prompt.labels`), tanda tangan, aturan dasar.
+- **Pengaturan**: semua setting per kelompok; secret hanya ditampilkan "sudah diisi".
+- Responsif: di HP, daftar dan percakapan bergantian; menu lipat.
+
+### Keputusan
+- Form setting generik: label = kolom `description` di tabel `setting`, input menurut `type`. Teks pengaturan tidak ditulis di kode dashboard (FR-J5). Label tombol dan judul halaman tetap di template.
+- Dev server di `127.0.0.1:4300` (4200 dipakai aplikasi sekolah), proxy `/api` ke backend 3100. Cookie tetap `sameSite strict` karena satu origin lewat proxy.
+- Backend: `PATCH /api/sessions/:id` dengan `activeHours: null` sekarang mengembalikan sesi ke `hours.default` (sebelumnya diabaikan).
+- Pencarian/filter berjalan di daftar yang sudah dimuat; pencarian penuh di server menyusul di Fase 2 (FR-C5).
+
+### Terverifikasi
+- `npm run build` dan `npm test` (Vitest, 20 tes: lencana pengirim, hitung mundur jeda, ack, format nomor, alasan butuh manusia, konversi setting) lulus. Backend: lint bersih, 112 tes lulus.
+- Chromium headless dengan sesi admin, navigasi read-only ke semua halaman: tanpa error konsol; SSE tersambung; inbox menampilkan 3 jenis lencana dan detail panggilan model; tampilan HP 390 px: daftar dan percakapan bergantian.
+
+### Belum diverifikasi (kriteria selesai Fase 1, butuh HP uji)
+1. Kirim teks dari Inbox web ke nomor uji: lencana "Anda (web)" dan AI dijeda.
+2. Ulangi uji 1, 3, 4 sambil melihat Inbox: pesan dan balasan AI muncul tanpa muat ulang.
+3. Tautkan sesi SMP lewat QR di halaman Sesi (opsional, butuh nomor kedua).

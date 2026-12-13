@@ -25,4 +25,5 @@ Semua dijalankan dari `backend/`. `.env` ada di akar repo; `backend/.env` adalah
 - Tes: `npm test` (Jest dengan `--experimental-vm-modules`, karena Baileys dan NestJS 12 ESM-only). `test/reply-flow.spec.ts` memakai Postgres sungguhan dan butuh seed.
 - Lint/typecheck: `npm run lint`
 - Build: `npm run build`
+- Dashboard (dari `frontend/`): `npm start` (dev di `http://127.0.0.1:4300`, proxy `/api` ke backend), `npm test` (Vitest), `npm run build`.
 - Saat uji, AI hanya membalas nomor di daftar izin (Aturan Balas); isi hanya dengan nomor uji.
