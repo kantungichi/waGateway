@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { parseActiveHours } from '../common/active-hours';
 import { AuditService } from '../common/audit.service';
-import { body, optBool, optInt, optString } from '../common/validate';
+import { body, optBool, optInt, optString, reqString } from '../common/validate';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionManager } from '../whatsapp/session-manager.service';
 import { BadRequestException } from '@nestjs/common';
@@ -21,6 +21,27 @@ export class SessionsController {
   async list() {
     const rows = await this.db.waSession.findMany({ orderBy: { id: 'asc' }, include: { persona: { select: { id: true, name: true } } } });
     return rows.map((s) => ({ ...s, liveStatus: this.sessions.status(s.id), qr: this.sessions.latestQr(s.id) }));
+  }
+
+  /** Tambah sesi (kanal logis). ID huruf besar/angka, mis. "SMK". */
+  @Post()
+  async create(@Body() raw: unknown, @Req() req: AuthedRequest) {
+    const b = body(raw);
+    const id = reqString(b, 'id', { max: 20 }).trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,20}$/.test(id)) throw new BadRequestException('ID sesi 2–20 karakter: huruf, angka, - atau _');
+    const name = reqString(b, 'name', { max: 100 }).trim();
+    if (!name) throw new BadRequestException('Nama sesi wajib diisi');
+    return this.sessions.create(id, name, `admin:${req.admin!.id}`);
+  }
+
+  /** Hapus permanen beserta kontak, chat, dan pesan. Dashboard meminta nama sesi diketik ulang. */
+  @Delete(':id')
+  async remove(@Param('id') id: string, @Body() raw: unknown, @Req() req: AuthedRequest) {
+    const s = await this.db.waSession.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException(`Sesi ${id} tidak ada`);
+    // Lapisan kedua di server: konfirmasi nama harus persis sama.
+    if (optString(body(raw ?? {}), 'confirmName', 100) !== s.name) throw new BadRequestException('Nama sesi konfirmasi tidak cocok');
+    return { ok: true, ...(await this.sessions.remove(id, `admin:${req.admin!.id}`)) };
   }
 
   @Get(':id/qr')

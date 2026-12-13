@@ -23,7 +23,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   selector: 'app-inbox',
   imports: [FormsModule],
   template: `
-    <div class="inbox" [class.has-chat]="!!chat()">
+    <div class="inbox" [class.has-chat]="!!chat()" [class.show-detail]="showDetail()">
       <!-- Panel 1: daftar chat -->
       <aside class="pane list-pane">
         <div class="list-head">
@@ -85,14 +85,14 @@ const FILTERS: { id: Filter; label: string }[] = [
       <section class="pane conv-pane">
         @if (chat(); as c) {
           <header class="conv-head row between">
-            <div class="row gap">
-              <button type="button" class="back" (click)="close()">←</button>
-              <div>
-                <strong>{{ title(c) }}</strong>
-                <div class="small muted">{{ c.session?.name ?? c.sessionId }} · {{ c.type === 'group' ? 'Grup' : phone(c.contact?.phoneJid ?? c.remoteJid) }}</div>
-              </div>
+            <div class="row gap conv-title">
+              <button type="button" class="back" aria-label="Kembali ke daftar chat" (click)="close()">←</button>
+              <button type="button" class="title-btn" title="Detail kontak" (click)="showDetail.set(true)">
+                <strong class="ellipsis">{{ title(c) }}</strong>
+                <span class="small muted ellipsis">{{ c.session?.name ?? c.sessionId }} · {{ c.type === 'group' ? 'Grup' : phone(c.contact?.phoneJid ?? c.remoteJid) }}</span>
+              </button>
             </div>
-            <div class="row gap">
+            <div class="row gap conv-actions">
               @if (pauseOf(c).paused || c.needsHuman) {
                 <span class="small" [class.bad]="c.needsHuman">{{ c.needsHuman ? 'Butuh manusia' : pauseText(c) }}</span>
                 <button type="button" class="primary" (click)="resume()">Aktifkan AI</button>
@@ -100,6 +100,7 @@ const FILTERS: { id: Filter; label: string }[] = [
                 <span class="small ok">AI aktif</span>
                 <button type="button" (click)="pause(60)">Jeda 60 mnt</button>
               }
+              <button type="button" class="detail-btn" aria-label="Detail kontak" (click)="showDetail.set(true)">ⓘ</button>
             </div>
           </header>
 
@@ -154,7 +155,7 @@ const FILTERS: { id: Filter; label: string }[] = [
           </div>
 
           <form class="composer" (ngSubmit)="send()">
-            <textarea name="text" rows="1" placeholder="Ketik pesan… (mengirim dari web akan menjeda AI)" [(ngModel)]="draft" (keydown.enter)="enter($event)"></textarea>
+            <textarea name="text" rows="1" placeholder="Ketik pesan…" title="Mengirim dari web akan menjeda AI di chat ini" [(ngModel)]="draft" (keydown.enter)="enter($event)"></textarea>
             <button class="primary" type="submit" [disabled]="sending() || !draft.trim()">Kirim</button>
           </form>
           @if (error()) {
@@ -168,7 +169,10 @@ const FILTERS: { id: Filter; label: string }[] = [
       <!-- Panel 3: detail kontak dan kontrol AI -->
       @if (chat(); as c) {
         <aside class="pane detail-pane">
-          <h3>Detail</h3>
+          <div class="row between">
+            <h3>Detail</h3>
+            <button type="button" class="link detail-close" (click)="showDetail.set(false)">Tutup</button>
+          </div>
           <dl class="kv">
             <dt>Nama</dt>
             <dd>{{ title(c) }}</dd>
@@ -236,6 +240,8 @@ export class InboxPage implements OnInit {
   readonly filter = signal<Filter>('all');
   readonly search = signal('');
   readonly infoOpen = signal<string | null>(null);
+  /** Panel detail sebagai lapisan di layar sempit (di layar lebar selalu tampil). */
+  readonly showDetail = signal(false);
   readonly sending = signal(false);
   readonly error = signal('');
   /** Detak untuk hitung mundur jeda (FR-E2). */
@@ -283,6 +289,12 @@ export class InboxPage implements OnInit {
       if (e.type === 'message.new') this.onNewMessage(e.chatId, e.message);
       else if (e.type === 'message.ack') this.messages.update((ms) => ms.map((m) => (m.waMessageId === e.waMessageId ? { ...m, ack: e.ack } : m)));
       else if (e.type === 'chat.updated') void this.refreshChat(e.chatId);
+    });
+    // Setelah SSE putus-sambung (mis. laptop tidur), muat ulang agar pesan yang terlewat muncul.
+    this.events.resync.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      void this.reloadChats();
+      const id = this.chat()?.id;
+      if (id) void this.select(id);
     });
     this.sessions.set(await this.api.sessions().catch(() => []));
     await this.reloadChats();
@@ -344,6 +356,7 @@ export class InboxPage implements OnInit {
   private async select(id: number) {
     this.error.set('');
     this.infoOpen.set(null);
+    this.showDetail.set(false);
     try {
       const [c, ms] = await Promise.all([this.api.chat(id), this.api.messages(id)]);
       this.chat.set(c);

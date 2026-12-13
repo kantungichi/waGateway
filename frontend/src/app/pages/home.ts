@@ -108,6 +108,7 @@ export class HomePage implements OnInit {
     this.events.stream.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
       if (e.type === 'session.status' || e.type === 'chat.updated' || e.type === 'alert') void this.load();
     });
+    this.events.resync.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.load());
     await this.load();
   }
 

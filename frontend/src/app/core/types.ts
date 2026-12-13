@@ -100,7 +100,7 @@ export interface WaSession {
   activeHours: ActiveHours | null;
   persona: { id: number; name: string } | null;
   liveStatus: string;
-  qr: string | null;
+  qr: { qr: string; at: string } | null;
 }
 
 export interface GroupInfo {

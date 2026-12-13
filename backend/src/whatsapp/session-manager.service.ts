@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { BufferJSON, type proto } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import { AuditService } from '../common/audit.service';
@@ -177,7 +177,41 @@ export class SessionManager implements OnApplicationBootstrap, OnModuleDestroy {
     await this.audit.record(actor, 'session.logout', { sessionId });
   }
 
-  /** "Hapus sesi" (FR-A3) di Fase 1: logout dan nonaktifkan; data tidak dihapus. */
+  /** Tambah kanal baru (mis. "SMK"). Belum ditautkan; QR diminta lewat `link`. */
+  async create(id: string, name: string, actor: string) {
+    if (await this.db.waSession.findUnique({ where: { id } })) throw new ConflictException(`Sesi ${id} sudah ada`);
+    const persona = await this.db.persona.findFirst({ where: { isDefault: true } });
+    const s = await this.db.waSession.create({
+      data: { id, name, status: 'idle', statusDetail: 'belum ditautkan', enabled: true, personaId: persona?.id ?? null },
+    });
+    await this.audit.record(actor, 'session.created', { sessionId: id, name });
+    return s;
+  }
+
+  /**
+   * Hapus sesi permanen (FR-A3): logout, hapus kredensial, lalu hapus baris sesi beserta
+   * kontak, chat, dan pesannya (cascade). File media di disk tidak ikut dihapus.
+   */
+  async remove(sessionId: string, actor: string) {
+    await this.ensure(sessionId);
+    if (this.gateway.status(sessionId) !== 'idle') {
+      await this.gateway.logout(sessionId).catch((e: Error) => this.log.warn(`logout ${sessionId} gagal: ${e.message}`));
+    }
+    await this.gateway.stop(sessionId).catch(() => undefined);
+    await new PrismaAuthRowStore(this.db).clear(sessionId);
+    this.lastQr.delete(sessionId);
+    const counts = await this.db.$transaction(async (tx) => {
+      const chats = await tx.chat.count({ where: { sessionId } });
+      const messages = await tx.message.count({ where: { chat: { sessionId } } });
+      await tx.waSession.delete({ where: { id: sessionId } });
+      return { chats, messages };
+    });
+    await this.audit.record(actor, 'session.deleted', { sessionId, ...counts });
+    this.events.emit({ type: 'session.status', sessionId, status: 'deleted' });
+    return counts;
+  }
+
+  /** Nonaktifkan: logout dan tidak disambungkan saat server restart; data tetap. */
   async disable(sessionId: string, actor: string) {
     await this.logout(sessionId, actor);
     await this.db.waSession.update({ where: { id: sessionId }, data: { enabled: false, status: 'idle' } });

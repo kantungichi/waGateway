@@ -5,23 +5,54 @@ import { toDataURL } from 'qrcode';
 import { Api, errorText } from '../core/api';
 import { Events } from '../core/events';
 import { phoneFromJid, timeLabel } from '../core/format';
-import { sessionStatus } from '../core/status';
+import { sessionStatus, statusDetailText } from '../core/status';
 import type { Persona, WaSession } from '../core/types';
 
-/** Halaman Sesi WhatsApp (PRD § A): QR/kode pairing langsung dari SSE, mulai ulang, logout, nonaktifkan, ganti nomor. */
+/**
+ * Halaman Sesi WhatsApp (PRD § A): tambah, ubah nama, hapus (dua langkah + ketik nama),
+ * QR/kode pairing langsung dari SSE, mulai ulang, logout, ganti nomor, nonaktifkan.
+ */
 @Component({
   selector: 'app-sessions',
   imports: [FormsModule],
   template: `
-    <h2>Sesi WhatsApp</h2>
+    <div class="row between wrap gap">
+      <h2>Sesi WhatsApp</h2>
+      <button type="button" class="primary" (click)="adding.set(!adding())">{{ adding() ? 'Batal' : '+ Tambah sesi' }}</button>
+    </div>
+    @if (adding()) {
+      <form class="card add-session" (ngSubmit)="create()">
+        <div class="row wrap gap">
+          <label>ID sesi
+            <input name="id" placeholder="mis. SMK" required maxlength="20" [(ngModel)]="newId" />
+            <small class="muted">Huruf besar/angka, tidak bisa diubah nanti.</small>
+          </label>
+          <label class="grow">Nama
+            <input name="name" placeholder="mis. SMK BIBS" required maxlength="100" [(ngModel)]="newName" />
+          </label>
+        </div>
+        <button class="primary" type="submit" [disabled]="busy() || !newId.trim() || !newName.trim()">Simpan sesi</button>
+      </form>
+    }
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }
     <div class="grid">
       @for (s of sessions(); track s.id) {
         <section class="card">
-          <header class="row between">
-            <h3>{{ s.name }} <span class="muted small">({{ s.id }})</span></h3>
+          <header class="row between gap">
+            @if (editing() === s.id) {
+              <form class="row gap grow" (ngSubmit)="saveName(s)">
+                <input name="nm" maxlength="100" [(ngModel)]="editName" />
+                <button type="submit" class="primary" [disabled]="!editName.trim()">Simpan</button>
+                <button type="button" (click)="editing.set(null)">Batal</button>
+              </form>
+            } @else {
+              <h3 class="row gap">
+                {{ s.name }} <span class="muted small">({{ s.id }})</span>
+                <button type="button" class="link small" (click)="startEdit(s)">Ubah nama</button>
+              </h3>
+            }
             <span class="status" [class]="st(s.liveStatus).cls">{{ st(s.liveStatus).label }}</span>
           </header>
           <dl class="kv">
@@ -31,13 +62,13 @@ import type { Persona, WaSession } from '../core/types';
             <dd>{{ s.lastSeenAt ? time(s.lastSeenAt) : '-' }}</dd>
             @if (s.statusDetail && s.liveStatus !== 'connected') {
               <dt>Keterangan</dt>
-              <dd>{{ s.statusDetail }}</dd>
+              <dd>{{ detail(s.statusDetail) }}</dd>
             }
           </dl>
 
           <div class="row wrap gap">
             <label class="check"><input type="checkbox" [checked]="s.aiEnabled" (change)="toggleAi(s, $any($event.target).checked)" /> AI aktif</label>
-            <label>Persona
+            <label class="row gap">Persona
               <select [ngModel]="s.personaId" (ngModelChange)="setPersona(s, $event)">
                 @for (p of personas(); track p.id) {
                   <option [ngValue]="p.id">{{ p.name }}</option>
@@ -60,21 +91,51 @@ import type { Persona, WaSession } from '../core/types';
             @if (s.liveStatus !== 'connected') {
               <button type="button" class="primary" [disabled]="busy()" (click)="link(s)">Tautkan (QR)</button>
               <span class="row gap">
-                <input class="narrow" placeholder="08xx untuk kode pairing" [(ngModel)]="pairPhone[s.id]" />
+                <input class="narrow" placeholder="08xx (kode pairing)" [(ngModel)]="pairPhone[s.id]" />
                 <button type="button" [disabled]="busy() || !pairPhone[s.id]" (click)="link(s, pairPhone[s.id])">Kode pairing</button>
               </span>
+              @if (s.linkedNumber) {
+                <button type="button" [disabled]="busy()" (click)="restart(s)">Sambung ulang</button>
+              }
             } @else {
               <button type="button" [disabled]="busy()" (click)="restart(s)">Mulai ulang</button>
               <button type="button" [disabled]="busy()" (click)="changeNumber(s)">Ganti nomor</button>
               <button type="button" class="danger" [disabled]="busy()" (click)="logout(s)">Logout</button>
             }
+            <span class="spacer"></span>
             @if (s.enabled) {
-              <button type="button" class="danger ghost" [disabled]="busy()" (click)="disable(s)">Nonaktifkan</button>
+              <button type="button" class="ghost" [disabled]="busy()" (click)="disable(s)">Nonaktifkan</button>
             }
+            <button type="button" class="danger" [disabled]="busy()" (click)="askDelete(s)">Hapus sesi</button>
           </div>
         </section>
       }
     </div>
+
+    @if (deleting(); as d) {
+      <div class="modal-backdrop" (click)="cancelDelete()">
+        <div class="modal card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          @if (deleteStep() === 1) {
+            <h3>Hapus sesi {{ d.name }}?</h3>
+            <p>Nomor bot akan dilepas, dan <strong>semua kontak, chat, serta pesan</strong> sesi ini dihapus permanen dari database. Tindakan ini tidak bisa dibatalkan.</p>
+            <p class="small muted">Kalau hanya ingin berhenti sementara, pilih "Nonaktifkan".</p>
+            <div class="row gap end">
+              <button type="button" (click)="cancelDelete()">Batal</button>
+              <button type="button" class="danger" (click)="deleteStep.set(2)">Ya, lanjutkan</button>
+            </div>
+          } @else {
+            <h3>Konfirmasi hapus</h3>
+            <p>Ketik nama sesi <strong>{{ d.name }}</strong> untuk melanjutkan:</p>
+            <input name="confirm" autocomplete="off" aria-label="Nama sesi" [(ngModel)]="confirmText" />
+            <p></p>
+            <div class="row gap end">
+              <button type="button" (click)="cancelDelete()">Batal</button>
+              <button type="button" class="danger solid" [disabled]="confirmText !== d.name || busy()" (click)="confirmDelete(d)">Hapus</button>
+            </div>
+          }
+        </div>
+      </div>
+    }
   `,
 })
 export class SessionsPage implements OnInit {
@@ -88,9 +149,18 @@ export class SessionsPage implements OnInit {
   readonly pairing = signal<Record<string, string>>({});
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly adding = signal(false);
+  readonly editing = signal<string | null>(null);
+  readonly deleting = signal<WaSession | null>(null);
+  readonly deleteStep = signal<1 | 2>(1);
   pairPhone: Record<string, string> = {};
+  newId = '';
+  newName = '';
+  editName = '';
+  confirmText = '';
 
   readonly st = sessionStatus;
+  readonly detail = statusDetailText;
   readonly phone = phoneFromJid;
   readonly time = timeLabel;
 
@@ -103,6 +173,7 @@ export class SessionsPage implements OnInit {
         void this.load();
       }
     });
+    this.events.resync.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.load());
     this.personas.set(await this.api.personas().catch(() => []));
     await this.load();
   }
@@ -111,7 +182,7 @@ export class SessionsPage implements OnInit {
     try {
       const list = await this.api.sessions();
       this.sessions.set(list);
-      for (const s of list) if (s.qr && s.liveStatus !== 'connected') await this.showQr(s.id, s.qr);
+      for (const s of list) if (s.qr && s.liveStatus !== 'connected') await this.showQr(s.id, s.qr.qr);
     } catch (e) {
       this.error.set(errorText(e));
     }
@@ -133,10 +204,45 @@ export class SessionsPage implements OnInit {
     try {
       await fn();
       await this.load();
+      return true;
     } catch (e) {
       this.error.set(errorText(e));
+      return false;
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  async create() {
+    const ok = await this.run(() => this.api.createSession(this.newId.trim(), this.newName.trim()));
+    if (ok) {
+      this.newId = this.newName = '';
+      this.adding.set(false);
+    }
+  }
+
+  startEdit(s: WaSession) {
+    this.editName = s.name;
+    this.editing.set(s.id);
+  }
+  async saveName(s: WaSession) {
+    if (await this.run(() => this.api.updateSession(s.id, { name: this.editName.trim() }))) this.editing.set(null);
+  }
+
+  askDelete(s: WaSession) {
+    this.confirmText = '';
+    this.deleteStep.set(1);
+    this.deleting.set(s);
+  }
+  cancelDelete() {
+    this.deleting.set(null);
+    this.confirmText = '';
+  }
+  async confirmDelete(s: WaSession) {
+    if (this.confirmText !== s.name) return;
+    if (await this.run(() => this.api.deleteSession(s.id, this.confirmText))) {
+      this.clearCodes(s.id);
+      this.cancelDelete();
     }
   }
 
@@ -160,7 +266,7 @@ export class SessionsPage implements OnInit {
     });
   }
   disable(s: WaSession) {
-    if (!confirm(`Nonaktifkan sesi ${s.name}? Sesi logout dan tidak disambungkan saat server restart.`)) return;
+    if (!confirm(`Nonaktifkan sesi ${s.name}? Sesi logout dan tidak disambungkan saat server restart. Data tetap.`)) return;
     return this.run(() => this.api.disable(s.id));
   }
   toggleAi(s: WaSession, aiEnabled: boolean) {

@@ -75,6 +75,9 @@ export class Api {
 
   // Sesi
   sessions = () => this.get<WaSession[]>('/sessions');
+  createSession = (id: string, name: string) => this.post<WaSession>('/sessions', { id, name });
+  deleteSession = (id: string, confirmName: string) =>
+    firstValueFrom(this.http.delete<{ ok: true; chats: number; messages: number }>(`${BASE}/sessions/${id}`, { body: { confirmName } }));
   link = (id: string, pairingPhone?: string) => this.post<{ ok: true }>(`/sessions/${id}/link`, pairingPhone ? { pairingPhone } : {});
   restart = (id: string) => this.post<{ ok: true }>(`/sessions/${id}/restart`);
   logoutSession = (id: string) => this.post<{ ok: true }>(`/sessions/${id}/logout`);
