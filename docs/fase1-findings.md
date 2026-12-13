@@ -40,21 +40,31 @@ Fase 1 dipecah dua sesi: **1a backend** (selesai 10 Des 2026, kecuali uji manual
 - `npm run lint` bersih.
 - Server dijalankan: sesi SMA tersambung tanpa QR setelah restart (dua kali); setup, login, cookie `httpOnly`, guard, validasi nomor dan ID grup, secret tersamar, aturan dasar tidak bisa dikosongkan, daftar grup bot terbaca dari WhatsApp.
 
-### Belum diverifikasi (butuh HP uji dan API key)
-Jalankan setelah setup awal, hanya dengan nomor uji:
-1. Nomor uji di daftar izin kirim teks: balasan Haiku dalam ~15 detik, diakhiri `-Akira`.
-2. Nomor di luar daftar izin: hanya masuk inbox.
-3. Balas dari HP bot: AI dijeda.
-4. Grup uji: tanpa mention diam, dengan mention dibalas.
-5. Beberapa pesan beruntun: satu balasan.
-6. `budget.daily_usd` diturunkan: AI berhenti.
-7. Video atau foto HD: satu gelembung.
+### Uji manual di HP (13 Des 2026, sesi SMA, hanya nomor uji)
+| # | Uji | Hasil |
+|---|---|---|
+| 1 | Nomor uji di daftar izin kirim teks | Lolos: dibalas Haiku dalam ~8 detik, diakhiri `-Akira`, `sender_type=ai`, tercatat di `llm_call_log` |
+| 2 | Nomor di luar daftar izin | Belum diuji (tidak ada nomor kedua) |
+| 3 | Balas dari HP bot | Lolos: tercatat `human_phone`, chat dijeda 60 menit, AI diam |
+| 4 | Grup uji | Lolos: sebelum grup diizinkan diam; setelah diizinkan, dengan mention dibalas, tanpa mention diam |
+| 5 | Tiga pesan beruntun dalam 4 detik | Lolos: satu panggilan model, satu balasan yang menjawab ketiganya |
+| 6 | `budget.daily_usd` = 0,0001 | Lolos: tidak ada panggilan model, chat `needs_human` (`budget_exceeded`), `audit_log` `budget.exceeded`; anggaran dikembalikan ke $1 |
+| 7 | Foto HD | Lolos: satu pesan, SD 111 KB + HD 1,7 MB di `path_hd`, tanpa yatim |
 
-Langkah setup sebelum uji (dari `backend/`, server berjalan):
+Biaya seluruh uji: 7 panggilan, kurang dari $0,001.
+
+Catatan dari uji:
+- Gambar disimpan tapi belum dibaca model (sesuai rencana, Fase 2). AI menjawab jujur bahwa gambar tidak terbaca. Untuk uji Fase 2, pakai gambar contoh, bukan bukti transfer sungguhan.
+- Setelah "Aktifkan AI", gambar sebelumnya ikut terbaca sebagai konteks riwayat, tapi pesan lamanya tidak dibalas ulang (`aiResumedAt` bekerja).
+- Grup harus didaftarkan dulu (`POST /api/rules/groups`); mention saja tidak cukup.
+- Postgres lokal (mise) tidak menyala sendiri setelah reboot: jalankan `~/Projects/appManSekolah/scripts/ensure-db.sh` sebelum `npm start`.
+
+Setup dan login lewat skrip (dari `backend/`, server berjalan; jangan isi nilai di dalam file skrip):
 ```bash
-curl -s -H content-type:application/json -d '{"email":"...","password":"...","apiKey":"sk-ant-..."}' http://127.0.0.1:3100/api/setup
-curl -s -c jar -H content-type:application/json -d '{"email":"...","password":"..."}' http://127.0.0.1:3100/api/auth/login
-curl -s -b jar -H content-type:application/json -d '{"sessionId":"SMA","phone":"08xx","trusted":true}' http://127.0.0.1:3100/api/rules/contacts
+./scripts/setup-admin.sh   # sekali, saat tabel admin kosong: email, password (min 12), API key Claude
+./scripts/login.sh         # cookie sesi ke ./jar (di-ignore git)
+curl -sS -b jar -H content-type:application/json -d '{"sessionId":"SMA","phone":"08xx","trusted":true}' http://127.0.0.1:3100/api/rules/contacts
+curl -sS -b jar -H content-type:application/json -d '{"sessionId":"SMA","groupJid":"...@g.us"}' http://127.0.0.1:3100/api/rules/groups
 ```
 
 ## Sesi 1b — Dashboard Angular

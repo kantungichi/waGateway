@@ -7,3 +7,6 @@ auth_info*/
 media/
 coverage/
 *.log
+
+# cookie sesi admin dari scripts/login.sh
+backend/jar
