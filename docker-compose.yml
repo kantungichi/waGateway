@@ -1,0 +1,51 @@
+# Produksi: Postgres + backend + dashboard (nginx). Jalankan di server:
+#   cp .env.example .env   # isi POSTGRES_PASSWORD dan ENCRYPTION_KEY
+#   docker compose up -d --build
+# Dashboard: http://<server>:${WEB_PORT:-8080}. Database dan backend tidak dibuka ke luar.
+name: wa-gateway
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wagw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
+      POSTGRES_DB: wa_gateway
+      TZ: Asia/Jakarta
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wagw -d wa_gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://wagw:${POSTGRES_PASSWORD}@db:5432/wa_gateway?schema=public
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?isi ENCRYPTION_KEY di .env}
+      TRUST_PROXY: loopback,uniquelocal
+      BAILEYS_LOG_LEVEL: ${BAILEYS_LOG_LEVEL:-warn}
+    volumes:
+      - media:/app/media
+    # Satu sesi WhatsApp hanya boleh hidup di satu proses: jangan di-scale lebih dari 1.
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # Default hanya localhost server. Untuk jaringan lokal set WEB_BIND=0.0.0.0 (lindungi dengan firewall)
+      # atau pasang reverse proxy HTTPS di depannya.
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+
+volumes:
+  db_data:
+  media:

@@ -14,7 +14,8 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   // Di belakang reverse proxy (HTTPS) agar req.secure dan req.ip benar.
-  app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
+  // Docker: nginx berada di jaringan privat, jadi TRUST_PROXY=loopback,uniquelocal.
+  app.getHttpAdapter().getInstance().set('trust proxy', process.env.TRUST_PROXY ?? 'loopback');
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3100);
   // Default hanya lokal; dashboard v1 tidak dibuka ke internet (PRD § Keamanan).

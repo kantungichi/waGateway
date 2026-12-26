@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+jar
+.env
+.env.*
+*.log
+test
+assets
