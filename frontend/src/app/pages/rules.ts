@@ -1,4 +1,4 @@
-import { Component, inject, type OnInit, signal } from '@angular/core';
+import { Component, computed, inject, type OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, errorText } from '../core/api';
 import { phoneFromJid } from '../core/format';
@@ -61,34 +61,39 @@ import { SettingsForm } from '../shared/settings-form';
           <button type="button" class="link" (click)="loadGroups(true)">Muat ulang daftar grup</button>
         </div>
         <p class="small muted">Di grup yang diizinkan, AI hanya menjawab saat di-mention. Pastikan anggota grup boleh menerima balasan AI.</p>
+        <form class="row wrap gap" (ngSubmit)="addGroup()">
+          <select name="pick" class="grow" [(ngModel)]="pickJid">
+            <option value="">Pilih grup yang diikuti bot…</option>
+            @for (g of pickable(); track g.id) {
+              <option [value]="g.id">{{ g.subject }}</option>
+            }
+          </select>
+          <label class="check"><input name="manual" type="checkbox" [(ngModel)]="manualMode" /> ID manual</label>
+          @if (manualMode) {
+            <input name="jid" class="grow" placeholder="…@g.us" [(ngModel)]="manualJid" />
+          }
+          <button class="primary" type="submit" [disabled]="!(manualMode ? manualJid.trim() : pickJid)">Izinkan</button>
+        </form>
+        @if (groupsMsg()) {
+          <p class="small muted">{{ groupsMsg() }}</p>
+        }
         <table class="table">
           <thead>
-            <tr><th>Grup yang diikuti bot</th><th>Izin</th><th>Blokir</th></tr>
+            <tr><th>Grup</th><th>Izin</th><th>Blokir</th><th></th></tr>
           </thead>
           <tbody>
-            @for (g of groups(); track g.id) {
+            @for (g of registered(); track g.id) {
               <tr>
-                <td>{{ g.subject }}<div class="small muted">{{ g.id }}</div></td>
-                <td><input type="checkbox" [checked]="g.allowlisted" (change)="setGroup(g.id, { allowlisted: $any($event.target).checked })" /></td>
-                <td><input type="checkbox" [checked]="g.blocked" (change)="setGroup(g.id, { blocked: $any($event.target).checked })" /></td>
+                <td>{{ g.title || '-' }}<div class="small muted">{{ g.remoteJid }}</div></td>
+                <td><input type="checkbox" [checked]="g.allowlisted" (change)="setGroup(g.remoteJid, g.title, { allowlisted: $any($event.target).checked, blocked: g.blocked })" /></td>
+                <td><input type="checkbox" [checked]="g.blocked" (change)="setGroup(g.remoteJid, g.title, { allowlisted: g.allowlisted, blocked: $any($event.target).checked })" /></td>
+                <td><button type="button" class="link danger" (click)="removeGroup(g)">Hapus</button></td>
               </tr>
             } @empty {
-              <tr><td colspan="3" class="muted">{{ groupsMsg() }}</td></tr>
+              <tr><td colspan="4" class="muted">Belum ada grup.</td></tr>
             }
           </tbody>
         </table>
-        <form class="row wrap gap" (ngSubmit)="addGroupManual()">
-          <input name="jid" placeholder="ID grup manual …@g.us" [(ngModel)]="manualJid" />
-          <button type="submit" [disabled]="!manualJid.trim()">Izinkan</button>
-        </form>
-        @if (extraGroups().length) {
-          <p class="small muted">Grup terdaftar yang tidak ada di daftar bot:</p>
-          <ul class="small">
-            @for (g of extraGroups(); track g.id) {
-              <li>{{ g.title || g.remoteJid }} — {{ g.allowlisted ? 'diizinkan' : '' }} {{ g.blocked ? 'diblokir' : '' }}</li>
-            }
-          </ul>
-        }
       </section>
 
       <section class="card">
@@ -132,8 +137,16 @@ export class RulesPage implements OnInit {
   readonly sessions = signal<WaSession[]>([]);
   readonly contacts = signal<Contact[]>([]);
   readonly groups = signal<GroupInfo[]>([]);
-  readonly extraGroups = signal<Chat[]>([]);
-  readonly groupsMsg = signal('Memuat…');
+  /** Grup yang terdaftar di daftar izin/blokir (tabel `chat`). */
+  readonly registered = signal<Chat[]>([]);
+  /** Grup yang diikuti bot tapi belum terdaftar, untuk dipilih. */
+  readonly pickable = computed(() => {
+    const ids = new Set(this.registered().map((g) => g.remoteJid));
+    return this.groups().filter((g) => !ids.has(g.id));
+  });
+  pickJid = '';
+  manualMode = false;
+  readonly groupsMsg = signal('');
   readonly error = signal('');
   readonly hoursMsg = signal('');
   sessionId = '';
@@ -175,16 +188,13 @@ export class RulesPage implements OnInit {
   }
 
   async loadGroups(refresh: boolean) {
-    this.groupsMsg.set('Memuat…');
+    this.groupsMsg.set('');
+    this.registered.set(await this.api.ruleGroups(this.sessionId).catch(() => []));
     try {
-      const [live, registered] = await Promise.all([this.api.groups(this.sessionId, refresh), this.api.ruleGroups(this.sessionId)]);
-      this.groups.set(live);
-      const liveIds = new Set(live.map((g) => g.id));
-      this.extraGroups.set(registered.filter((g) => !liveIds.has(g.remoteJid)));
-      this.groupsMsg.set('Bot belum ikut grup apa pun.');
+      this.groups.set(await this.api.groups(this.sessionId, refresh));
     } catch (e) {
       this.groups.set([]);
-      this.groupsMsg.set(`Daftar grup tidak terbaca: ${errorText(e)}`);
+      this.groupsMsg.set(`Daftar grup bot tidak terbaca (sesi belum tersambung?): ${errorText(e)}`);
     }
   }
 
@@ -225,24 +235,34 @@ export class RulesPage implements OnInit {
     });
   }
 
-  setGroup(groupJid: string, flags: { allowlisted?: boolean; blocked?: boolean }) {
-    const g = this.groups().find((x) => x.id === groupJid);
-    const body = { allowlisted: flags.allowlisted ?? g?.allowlisted ?? false, blocked: flags.blocked ?? g?.blocked ?? false };
-    if (flags.allowlisted && !confirm(`Izinkan AI membalas di grup "${g?.subject ?? groupJid}" saat di-mention?`)) {
+  setGroup(groupJid: string, title: string | null, flags: { allowlisted: boolean; blocked: boolean }) {
+    if (flags.blocked && !confirm('Blokir grup ini? AI tidak akan membalas di sana walaupun di-mention.')) {
       void this.loadGroups(false);
       return;
     }
     return this.run(async () => {
-      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid, title: g?.subject, ...body });
+      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid, title: title ?? undefined, ...flags });
       await this.loadGroups(false);
     });
   }
 
-  addGroupManual() {
-    const jid = this.manualJid.trim();
+  addGroup() {
+    const jid = this.manualMode ? this.manualJid.trim() : this.pickJid;
+    if (!jid) return;
+    const g = this.groups().find((x) => x.id === jid);
+    if (!confirm(`Izinkan AI membalas di grup "${g?.subject ?? jid}" saat di-mention?`)) return;
     return this.run(async () => {
-      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid: jid, allowlisted: true });
-      this.manualJid = '';
+      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid: jid, title: g?.subject, allowlisted: true, blocked: false });
+      this.pickJid = this.manualJid = '';
+      await this.loadGroups(false);
+    });
+  }
+
+  /** Keluarkan dari daftar (izin dan blokir dicabut); riwayat chat grup tetap. */
+  removeGroup(g: Chat) {
+    if (!confirm(`Hapus "${g.title ?? g.remoteJid}" dari daftar? AI berhenti membalas di grup ini. Riwayat chat tetap.`)) return;
+    return this.run(async () => {
+      await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid: g.remoteJid, allowlisted: false, blocked: false });
       await this.loadGroups(false);
     });
   }
