@@ -5,6 +5,7 @@ import { Observable, Subject } from 'rxjs';
 export type AppEvent =
   | { type: 'message.new'; chatId: number; sessionId: string; message: unknown }
   | { type: 'message.ack'; chatId: number; waMessageId: string; ack: number }
+  | { type: 'message.reaction'; chatId: number; waMessageId: string; reactions: Record<string, string> }
   | { type: 'chat.updated'; chatId: number; sessionId: string }
   | { type: 'session.status'; sessionId: string; status: string; detail?: string }
   | { type: 'session.qr'; sessionId: string; qr: string }

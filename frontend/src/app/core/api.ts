@@ -4,6 +4,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import type {
   ActiveHours,
   Chat,
+  ChatFilter,
   ChatListItem,
   Contact,
   CostSummary,
@@ -12,7 +13,10 @@ import type {
   Message,
   Persona,
   PersonaContent,
+  PersonaVersion,
+  SearchHit,
   Setting,
+  TestResult,
   WaSession,
 } from './types';
 
@@ -64,14 +68,22 @@ export class Api {
   me = () => this.get<{ id: number; email: string }>('/auth/me');
 
   // Inbox
-  chats = (q: { sessionId?: string; before?: string; limit?: number }) => this.get<ChatListItem[]>('/chats', q);
+  chats = (q: { sessionId?: string; before?: string; limit?: number; filter?: ChatFilter; q?: string }) => this.get<ChatListItem[]>('/chats', q);
   chat = (id: number) => this.get<Chat>(`/chats/${id}`);
-  messages = (id: number, before?: string) => this.get<Message[]>(`/chats/${id}/messages`, { before });
+  messages = (id: number, q: { before?: string; after?: string; around?: string; ai?: 1 } = {}) => this.get<Message[]>(`/chats/${id}/messages`, q);
+  searchMessages = (q: { q: string; sessionId?: string; before?: string; ai?: 1; limit?: number }) => this.get<SearchHit[]>('/chats/search', q);
+  sendFile = (id: number, file: File, caption: string) => {
+    const f = new FormData();
+    f.append('file', file, file.name);
+    if (caption) f.append('caption', caption);
+    return this.post<Message>(`/chats/${id}/attachments`, f);
+  };
+  updateContact = (id: number, body: { name?: string; role?: string; notes?: string }) => this.patch<Chat>(`/chats/${id}/contact`, body);
   markRead = (id: number) => this.post<{ ok: true }>(`/chats/${id}/read`);
   send = (id: number, text: string) => this.post<Message>(`/chats/${id}/messages`, { text });
   pause = (id: number, body: { minutes?: number; indefinite?: boolean }) => this.post<Chat>(`/chats/${id}/pause`, body);
   resume = (id: number) => this.post<Chat>(`/chats/${id}/resume`);
-  updateChat = (id: number, body: { allowlisted?: boolean; blocked?: boolean; pauseMinutes?: number }) => this.patch<Chat>(`/chats/${id}`, body);
+  updateChat = (id: number, body: { allowlisted?: boolean; blocked?: boolean; pauseMinutes?: number; personaId?: number | null }) => this.patch<Chat>(`/chats/${id}`, body);
 
   // Sesi
   sessions = () => this.get<WaSession[]>('/sessions');
@@ -100,6 +112,17 @@ export class Api {
   // Persona
   personas = () => this.get<Persona[]>('/personas');
   updatePersona = (id: number, name: string, content: PersonaContent) => this.put<Persona>(`/personas/${id}`, { name, content });
+
+  createPersona = (name: string, content: PersonaContent) => this.post<Persona>('/personas', { name, content });
+  deletePersona = (id: number) => this.delete<{ ok: true }>(`/personas/${id}`);
+  personaVersions = (id: number) => this.get<PersonaVersion[]>(`/personas/${id}/versions`);
+  restorePersona = (id: number, version: number) => this.post<Persona>(`/personas/${id}/restore`, { version });
+  testPersona = (payload: { name: string; content: PersonaContent; messages: { role: 'user' | 'assistant'; text: string }[] }, file?: File | null) => {
+    const f = new FormData();
+    f.append('payload', JSON.stringify(payload));
+    if (file) f.append('file', file, file.name);
+    return this.post<TestResult>('/personas/test', f);
+  };
 
   // Pengaturan, biaya, kesehatan
   settings = () => this.get<Setting[]>('/settings');

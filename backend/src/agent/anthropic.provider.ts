@@ -2,6 +2,22 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Injectable } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
 import type { LlmProvider, LlmRequest, LlmResult } from './llm-provider';
+import type { ChatTurn } from './prompt-builder';
+
+/** Giliran netral -> format Claude API; gambar dan PDF sebagai base64. */
+export function toAnthropicMessages(turns: ChatTurn[]): Anthropic.MessageParam[] {
+  return turns.map((t) => ({
+    role: t.role,
+    content:
+      typeof t.content === 'string'
+        ? t.content
+        : t.content.map((b): Anthropic.ContentBlockParam => {
+            if (b.type === 'image') return { type: 'image', source: { type: 'base64', media_type: b.mime, data: b.data } };
+            if (b.type === 'pdf') return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b.data } };
+            return { type: 'text', text: b.text };
+          }),
+  }));
+}
 
 /**
  * Claude API (API key prabayar dari Claude Console, FR-I3). SDK sendiri yang
@@ -29,10 +45,11 @@ export class AnthropicProvider implements LlmProvider {
       model: req.model,
       max_tokens: req.maxTokens,
       system: req.system,
-      messages: req.messages,
+      messages: toAnthropicMessages(req.messages),
       ...(req.effort ? { output_config: { effort: req.effort as 'low' | 'medium' | 'high' } } : {}),
     });
-    const text = res.content
+    // Penolakan model (refusal) dianggap tanpa jawaban: chat ditandai butuh manusia.
+    const text = res.stop_reason === 'refusal' ? '' : res.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('')

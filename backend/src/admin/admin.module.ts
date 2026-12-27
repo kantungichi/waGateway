@@ -4,6 +4,7 @@ import { AnthropicProvider } from '../agent/anthropic.provider';
 import { LLM_PROVIDER } from '../agent/llm-provider';
 import { CostsService } from '../costs/costs.service';
 import { InboxController } from '../inbox/inbox.controller';
+import { MediaController } from '../inbox/media.controller';
 import { IngestService } from '../ingest/ingest.service';
 import { OutboxService } from '../whatsapp/outbox.service';
 import { SessionManager } from '../whatsapp/session-manager.service';
@@ -16,6 +17,6 @@ import { SettingsController } from './settings.controller';
 /** Inti gateway: sesi WA, ingest, agent, biaya, dan API dashboard. */
 @Module({
   providers: [SessionManager, OutboxService, IngestService, AgentService, CostsService, { provide: LLM_PROVIDER, useClass: AnthropicProvider }],
-  controllers: [InboxController, SessionsController, RulesController, PersonaController, SettingsController, HealthController],
+  controllers: [InboxController, MediaController, SessionsController, RulesController, PersonaController, SettingsController, HealthController],
 })
 export class AdminModule {}

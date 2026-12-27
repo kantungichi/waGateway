@@ -1,7 +1,8 @@
-import { Component, inject, type OnInit, signal } from '@angular/core';
+import { Component, computed, inject, type OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, errorText } from '../core/api';
-import type { Persona, PersonaContent } from '../core/types';
+import { timeLabel, usd } from '../core/format';
+import type { Persona, PersonaContent, PersonaVersion } from '../core/types';
 import { SettingsForm } from '../shared/settings-form';
 
 const FIELDS: (keyof PersonaContent)[] = ['role', 'language', 'style', 'length', 'greeting', 'dos', 'donts', 'escalation', 'instructions'];
@@ -10,7 +11,7 @@ const LONG: (keyof PersonaContent)[] = ['style', 'dos', 'donts', 'escalation', '
 /**
  * Halaman Persona (PRD § F): formulir FR-F1 dan tanda tangan (FR-F7).
  * Label kolom memakai setting `prompt.labels`, sama dengan yang dibaca model.
- * Riwayat versi dan ruang uji menyusul di Fase 2.
+ * Riwayat versi (FR-F3) dan ruang uji (FR-F4) memakai isi formulir yang sama.
  */
 @Component({
   selector: 'app-persona',
@@ -18,13 +19,17 @@ const LONG: (keyof PersonaContent)[] = ['style', 'dos', 'donts', 'escalation', '
   template: `
     <div class="row between wrap">
       <h2>Persona</h2>
-      @if (personas().length > 1) {
-        <select [ngModel]="selectedId()" (ngModelChange)="select($event)">
+      <div class="row gap">
+        <select aria-label="Pilih persona" [ngModel]="selectedId()" (ngModelChange)="select($event)">
           @for (p of personas(); track p.id) {
-            <option [ngValue]="p.id">{{ p.name }}</option>
+            <option [ngValue]="p.id">{{ p.name }}{{ p.isDefault ? ' (bawaan)' : '' }}</option>
           }
         </select>
-      }
+        <button type="button" (click)="duplicate()">Persona baru</button>
+        @if (canDelete()) {
+          <button type="button" class="danger" (click)="remove()">Hapus</button>
+        }
+      </div>
     </div>
     <div class="grid">
       <form class="card" (ngSubmit)="save()">
@@ -46,8 +51,71 @@ const LONG: (keyof PersonaContent)[] = ['style', 'dos', 'donts', 'escalation', '
             <span class="small" [class.error]="isErr()" [class.ok]="!isErr()">{{ msg() }}</span>
           }
         </div>
-        <p class="small muted">Setiap simpan dicatat sebagai versi baru; riwayat dan tombol kembalikan tersedia di Fase 2.</p>
+        <p class="small muted">Setiap simpan dicatat sebagai versi baru.</p>
       </form>
+
+      <section class="card">
+        <h3>Ruang uji</h3>
+        <p class="small muted">Memakai isi formulir saat ini, juga yang belum disimpan. Tidak ada yang dikirim ke WhatsApp, tetapi biaya model tetap dihitung.</p>
+        <div class="test-chat">
+          @for (t of test(); track $index) {
+            <div class="bubble-row" [class.out]="t.role === 'assistant'">
+              <div class="bubble">
+                <div class="text">{{ t.text }}</div>
+                @if (t.info) {
+                  <div class="meta">{{ t.info }}</div>
+                }
+              </div>
+            </div>
+          } @empty {
+            <p class="muted small">Ketik pesan seolah-olah dari kontak.</p>
+          }
+        </div>
+        @if (testFile(); as f) {
+          <div class="strip small row between">
+            <span class="ellipsis">📎 {{ f.name }}</span>
+            <button type="button" class="link" (click)="testFile.set(null)">Batal</button>
+          </div>
+        }
+        <form class="composer" (ngSubmit)="runTest()">
+          <input #picker type="file" hidden accept="image/*,application/pdf" (change)="pick(picker)" />
+          <button type="button" aria-label="Lampirkan foto atau PDF" title="Lampirkan foto atau PDF" (click)="picker.click()">📎</button>
+          <input name="testText" autocomplete="off" placeholder="Pesan uji…" [(ngModel)]="testText" />
+          <button class="primary" type="submit" [disabled]="testing() || (!testText.trim() && !testFile())">{{ testing() ? 'Menunggu…' : 'Uji' }}</button>
+        </form>
+        @if (testErr()) {
+          <p class="error small">{{ testErr() }}</p>
+        }
+        @if (test().length) {
+          <button type="button" class="link" (click)="test.set([])">Mulai ulang</button>
+        }
+      </section>
+
+      <section class="card">
+        <h3>Riwayat versi</h3>
+        <ul class="plain">
+          @for (v of versions(); track v.id; let first = $first) {
+            <li>
+              <div class="row between gap">
+                <span>Versi {{ v.version }} · {{ v.name }} <span class="small muted">{{ time(v.createdAt) }}</span></span>
+                @if (first) {
+                  <span class="small ok">Dipakai</span>
+                } @else {
+                  <button type="button" [disabled]="busy()" (click)="restore(v)">Kembalikan</button>
+                }
+              </div>
+              <details class="small">
+                <summary>Lihat isi</summary>
+                @for (f of fields; track f) {
+                  @if (v.content[f]) {
+                    <p><strong>{{ labels()[f] || f }}:</strong> {{ v.content[f] }}</p>
+                  }
+                }
+              </details>
+            </li>
+          }
+        </ul>
+      </section>
 
       <section class="card">
         <h3>Tanda tangan dan aturan dasar</h3>
@@ -65,6 +133,14 @@ export class PersonaPage implements OnInit {
   readonly busy = signal(false);
   readonly msg = signal('');
   readonly isErr = signal(false);
+  readonly versions = signal<PersonaVersion[]>([]);
+  readonly test = signal<{ role: 'user' | 'assistant'; text: string; info?: string }[]>([]);
+  readonly testing = signal(false);
+  readonly testErr = signal('');
+  readonly testFile = signal<File | null>(null);
+  readonly canDelete = computed(() => this.personas().some((p) => p.id === this.selectedId() && !p.isDefault));
+  readonly time = timeLabel;
+  testText = '';
   name = '';
   content: PersonaContent = {};
 
@@ -88,22 +164,94 @@ export class PersonaPage implements OnInit {
     this.name = p.name;
     this.content = { ...p.content };
     this.msg.set('');
+    void this.loadVersions();
   }
 
-  async save() {
+  private async loadVersions() {
     const id = this.selectedId();
     if (!id) return;
+    const list = await this.api.personaVersions(id).catch(() => []);
+    if (id === this.selectedId()) this.versions.set(list);
+  }
+
+  /** Persona baru = salinan isi formulir, supaya tidak mulai dari kosong. */
+  async duplicate() {
+    const name = prompt('Nama persona baru')?.trim();
+    if (!name) return;
+    await this.run(async () => {
+      const p = await this.api.createPersona(name, this.content);
+      this.personas.update((l) => [...l, p]);
+      this.select(p.id);
+    }, 'Persona dibuat; pasang di halaman Sesi atau di detail grup');
+  }
+
+  async remove() {
+    const id = this.selectedId();
+    if (!id || !confirm(`Hapus persona ${this.name} beserta riwayat versinya?`)) return;
+    await this.run(async () => {
+      await this.api.deletePersona(id);
+      this.personas.update((l) => l.filter((x) => x.id !== id));
+      this.select(this.personas()[0].id);
+    }, 'Persona dihapus');
+  }
+
+  async restore(v: PersonaVersion) {
+    const id = this.selectedId();
+    if (!id || !confirm(`Kembalikan ke versi ${v.version}? Isi formulir yang belum disimpan akan hilang.`)) return;
+    await this.run(async () => {
+      const p = await this.api.restorePersona(id, v.version);
+      this.personas.update((l) => l.map((x) => (x.id === p.id ? p : x)));
+      this.select(p.id);
+    }, `Dikembalikan ke versi ${v.version}`);
+  }
+
+  pick(input: HTMLInputElement) {
+    this.testFile.set(input.files?.[0] ?? null);
+    input.value = '';
+  }
+
+  async runTest() {
+    const text = this.testText.trim();
+    const file = this.testFile();
+    if (this.testing() || (!text && !file)) return;
+    this.testing.set(true);
+    this.testErr.set('');
+    const messages = [...this.test().map(({ role, text: t }) => ({ role, text: t })), { role: 'user' as const, text }].slice(-39);
+    try {
+      const r = await this.api.testPersona({ name: this.name.trim(), content: this.content, messages }, file);
+      const tools = r.tools.length ? ` · tool: ${r.tools.join(', ')}` : '';
+      const info = r.model ? `${r.inputTokens} token masuk, ${r.outputTokens} keluar · ${usd(r.costUsd, 6)} · ${(r.latencyMs / 1000).toFixed(1)} dtk${tools}` : 'Teks tetap, tanpa model';
+      this.test.update((t) => [...t, { role: 'user', text: [file ? `📎 ${file.name}` : '', text].filter(Boolean).join('\n') }, { role: 'assistant', text: r.text, info }]);
+      this.testText = '';
+      this.testFile.set(null);
+    } catch (e) {
+      this.testErr.set(errorText(e));
+    } finally {
+      this.testing.set(false);
+    }
+  }
+
+  private async run(fn: () => Promise<void>, ok: string) {
     this.busy.set(true);
     try {
-      const p = await this.api.updatePersona(id, this.name.trim(), this.content);
-      this.personas.update((l) => l.map((x) => (x.id === p.id ? p : x)));
+      await fn();
       this.isErr.set(false);
-      this.msg.set('Tersimpan');
+      this.msg.set(ok);
     } catch (e) {
       this.isErr.set(true);
       this.msg.set(errorText(e));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  async save() {
+    const id = this.selectedId();
+    if (!id) return;
+    await this.run(async () => {
+      const p = await this.api.updatePersona(id, this.name.trim(), this.content);
+      this.personas.update((l) => l.map((x) => (x.id === p.id ? p : x)));
+      await this.loadVersions();
+    }, 'Tersimpan');
   }
 }

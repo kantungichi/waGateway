@@ -263,7 +263,7 @@ run('Alur balas Fase 1 (Postgres)', () => {
     expect(sent).toHaveLength(1);
     // Pesan lama tetap terbaca sebagai riwayat, yang dibalas hanya pesan baru.
     expect(llmCalls[0].messages.at(-1)!.content).toContain('saya mau bicara dengan admin');
-    expect(llmCalls[0].messages.at(-1)!.content.endsWith('jadwal ujian kapan?')).toBe(true);
+    expect(String(llmCalls[0].messages.at(-1)!.content).endsWith('jadwal ujian kapan?')).toBe(true);
   });
 
   it('model gagal: tanpa balasan pengganti, chat butuh manusia, error tercatat', async () => {

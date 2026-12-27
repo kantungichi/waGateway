@@ -1,4 +1,4 @@
-import { ackMark, chatTitle, messagePreview, needsHumanText, pauseLabel, pauseState, phoneFromJid, senderBadge, timeLabel } from './format';
+import { fileSize, mediaUrl, reactionSummary, searchSnippet,  ackMark, chatTitle, messagePreview, needsHumanText, pauseLabel, pauseState, phoneFromJid, senderBadge, timeLabel } from './format';
 
 describe('senderBadge', () => {
   it('membedakan keempat jenis pengirim', () => {
@@ -79,5 +79,25 @@ describe('messagePreview dan timeLabel', () => {
     const now = new Date('2026-12-13T08:00:00Z');
     expect(timeLabel('2026-12-13T07:05:00Z', now)).toBe('14.05');
     expect(timeLabel('2026-12-12T07:05:00Z', now)).toContain('12');
+  });
+});
+
+describe('media dan pencarian (Fase 2)', () => {
+  it('mediaUrl', () => {
+    expect(mediaUrl('7')).toBe('/api/media/7');
+    expect(mediaUrl('7', { hd: true, download: true })).toBe('/api/media/7?variant=hd&download=1');
+  });
+  it('fileSize', () => {
+    expect([fileSize(null), fileSize(100), fileSize(2048), fileSize(1.5 * 1024 * 1024)]).toEqual(['', '1 KB', '2 KB', '1.5 MB']);
+  });
+  it('reactionSummary menggabung emoji yang sama', () => {
+    expect(reactionSummary({ a: '👍', b: '👍', me: '❤️' })).toBe('👍 2 ❤️');
+    expect(reactionSummary(null)).toBe('');
+  });
+  it('searchSnippet menampilkan bagian yang cocok di pesan panjang', () => {
+    const s = searchSnippet(`${'x'.repeat(200)} Jadwal Ujian ${'y'.repeat(200)}`, 'jadwal');
+    expect(s.startsWith('…')).toBe(true);
+    expect(s).toContain('Jadwal Ujian');
+    expect(searchSnippet('pendek jadwal', 'jadwal')).toBe('pendek jadwal');
   });
 });

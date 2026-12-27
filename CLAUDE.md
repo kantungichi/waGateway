@@ -15,6 +15,9 @@ Baca docs/PRD.md sebelum mengerjakan apa pun. Kerjakan satu fase per sesi.
 - Tanpa hardcode: semua teks, nama persona, dan nilai pengaturan dibaca dari tabel setting; nilai awal lewat seed.
 - Tulis tes untuk aturan balas, deteksi pengirim, dan jeda otomatis.
 
+## Status
+- Fase 1 dan 2 selesai di kode; catatan dan uji manual yang tersisa di docs/fase1-findings.md dan docs/fase2-findings.md. Berikutnya Fase 3.
+
 ## Perintah
 Semua dijalankan dari `backend/`. `.env` ada di akar repo; `backend/.env` adalah symlink ke sana.
 - Install: `npm install` (Baileys dikunci `7.2.0`, tanpa `^`)
@@ -22,7 +25,7 @@ Semua dijalankan dari `backend/`. `.env` ada di akar repo; `backend/.env` adalah
 - Migrasi: `npx prisma migrate deploy` (terminal non-interaktif menolak `migrate dev`; buat SQL baru dengan `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`)
 - Seed nilai awal: `npm run seed` (hanya menambah yang belum ada; tidak menimpa perubahan admin)
 - Jalankan: `npm start` (build lalu `node dist/main.js`, API di `http://127.0.0.1:3100/api`)
-- Tes: `npm test` (Jest dengan `--experimental-vm-modules`, karena Baileys dan NestJS 12 ESM-only). `test/reply-flow.spec.ts` memakai Postgres sungguhan dan butuh seed.
+- Tes: `npm test` (Jest dengan `--experimental-vm-modules`, karena Baileys dan NestJS 12 ESM-only). `test/reply-flow.spec.ts` dan `test/fase2-flow.spec.ts` memakai Postgres sungguhan dan butuh seed.
 - Lint/typecheck: `npm run lint`
 - Build: `npm run build`
 - Produksi (server): `cp .env.example .env` (isi `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`), lalu `docker compose up -d --build`; dashboard di `127.0.0.1:8080` (atur `WEB_BIND`/`WEB_PORT`). Migrasi dan seed jalan otomatis saat backend start.

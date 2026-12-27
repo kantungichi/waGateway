@@ -22,15 +22,19 @@ import { SettingsForm } from '../shared/settings-form';
       </section>
       <section class="card">
         <h3>Antrian dan konteks</h3>
-        <app-settings-form [groups]="['queue']" />
+        <app-settings-form [groups]="['queue', 'context']" />
+      </section>
+      <section class="card">
+        <h3>Gambar, dokumen, dan video</h3>
+        <app-settings-form [groups]="['media']" />
       </section>
       <section class="card">
         <h3>Teks sistem</h3>
         <app-settings-form [groups]="['texts']" />
       </section>
       <section class="card">
-        <h3>Label prompt</h3>
-        <app-settings-form [keys]="['prompt.labels']" />
+        <h3>Label prompt dan ringkasan</h3>
+        <app-settings-form [keys]="['prompt.labels', 'prompt.media_notes', 'prompt.summary']" />
       </section>
       <section class="card">
         <h3>Login dan sistem</h3>

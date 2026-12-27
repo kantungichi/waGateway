@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { BufferJSON, jidNormalizedUser, type proto } from '@whiskeysockets/baileys';
+import { BufferJSON, jidNormalizedUser, normalizeMessageContent, type proto } from '@whiskeysockets/baileys';
 import { Prisma } from '@prisma/client';
 import { resolveFromRoot } from '../common/paths';
 import { isGroupJid, isLidJid, toPhoneJid } from '../common/phone';
@@ -12,6 +12,7 @@ import { serializeMessage } from '../whatsapp/outbox.service';
 import { resolveSenderType } from '../whatsapp/sender-type';
 import { SessionManager } from '../whatsapp/session-manager.service';
 import type { IncomingMessage } from '../whatsapp/whatsapp-gateway.interface';
+import { quotedPreviews } from '../inbox/quoted';
 import { detectHdChild } from './hd-pairing';
 import { HdPairer } from './hd-pairer';
 import { storeMedia } from './media-storage';
@@ -76,6 +77,12 @@ export class IngestService implements OnModuleInit {
       return;
     }
 
+    // FR-C2: reaksi menempel pada pesannya; bukan gelembung baru, tidak memicu AI atau jeda.
+    if (m.messageType === 'reactionMessage') {
+      await this.handleReaction(m, raw.message);
+      return;
+    }
+
     if (await this.db.message.findUnique({ where: { waMessageId: m.waMessageId }, select: { id: true } })) return;
 
     const isGroup = isGroupJid(m.chatJid);
@@ -118,12 +125,29 @@ export class IngestService implements OnModuleInit {
       type: 'message.new',
       chatId: chat.id,
       sessionId: m.sessionId,
-      message: serializeMessage({ ...row, media: media ? serializeMessage(media) : null }),
+      message: { ...serializeMessage({ ...row, media }), quoted: (await quotedPreviews(this.db, chat.id, [row])).get(m.replyToWaId ?? '') ?? null },
     });
 
     const recent = this.isRecent(m.timestamp);
     if (senderType === 'human_phone' && recent) await this.applyHumanPause(chat.id, 'human_phone');
     if (senderType === 'contact' && recent) this.agent.enqueue(chat.id);
+  }
+
+  private async handleReaction(m: IncomingMessage, message: proto.IMessage | undefined) {
+    const reaction = normalizeMessageContent(message)?.reactionMessage;
+    if (!reaction?.key?.id) return;
+    const target = await this.db.message.findFirst({
+      where: { waMessageId: reaction.key.id, chat: { sessionId: m.sessionId, remoteJid: m.chatJid } },
+      select: { id: true, chatId: true, reactions: true },
+    });
+    if (!target) return;
+    const sender = m.fromMe ? 'me' : (m.participantAlt ?? m.participant ?? m.chatJidAlt ?? m.chatJid);
+    const reactions = { ...((target.reactions as Record<string, string> | null) ?? {}) };
+    // Teks kosong = reaksi ditarik.
+    if (reaction.text) reactions[sender] = reaction.text.slice(0, 16);
+    else delete reactions[sender];
+    await this.db.message.update({ where: { id: target.id }, data: { reactions } });
+    this.events.emit({ type: 'message.reaction', chatId: target.chatId, waMessageId: reaction.key.id, reactions });
   }
 
   /** FR-E1: balasan manusia menjeda AI. Dipakai juga oleh inbox (human_web). */

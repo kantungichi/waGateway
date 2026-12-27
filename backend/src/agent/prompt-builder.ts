@@ -32,17 +32,61 @@ export interface PromptLabels {
   media: Record<string, string>;
 }
 
+/** Keterangan lampiran dan ringkasan; dari setting `prompt.media_notes`. */
+export interface MediaNotes {
+  too_large: string;
+  unreadable: string;
+  unsupported: string;
+  download_failed: string;
+  not_included: string;
+  summary_header: string;
+}
+
+/** Isi pesan untuk model, netral terhadap penyedia. `data` = base64. */
+export type ContentBlock = { type: 'text'; text: string } | { type: 'image'; mime: 'image/jpeg'; data: string } | { type: 'pdf'; data: string };
+
 export interface HistoryItem {
   senderType: SenderType;
   text: string | null;
   mediaKind?: string | null;
   /** Nama/nomor pengirim di grup. */
   senderLabel?: string | null;
+  fileName?: string | null;
+  /** Keterangan bila lampiran tidak disertakan (terlalu besar, rusak, …). */
+  mediaNote?: string | null;
+  /** Gambar/PDF yang disertakan; ditaruh sebelum teksnya. */
+  attachment?: ContentBlock | null;
 }
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
-  content: string;
+  /** Teks biasa, atau blok bila ada gambar/PDF. */
+  content: string | ContentBlock[];
+}
+
+/** Gabungkan dua isi giliran; tetap teks biasa selama tidak ada lampiran. */
+export function joinContent(a: ChatTurn['content'], b: ChatTurn['content']): ChatTurn['content'] {
+  if (typeof a === 'string' && typeof b === 'string') return `${a}\n\n${b}`;
+  const blocks = (c: ChatTurn['content']): ContentBlock[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : c);
+  return [...blocks(a), ...blocks(b)];
+}
+
+/** Perkiraan kasar token teks (Bahasa Indonesia ±3 karakter per token); cukup untuk membatasi konteks. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
+
+/** FR-H2: buang pesan terlama sampai muat, tetapi `keepLast` pesan terakhir selalu ikut. */
+export function trimHistory<T extends { text: string | null }>(items: T[], maxTokens: number, keepLast: number): T[] {
+  let total = items.reduce((n, i) => n + estimateTokens(i.text ?? ''), 0);
+  let start = 0;
+  while (total > maxTokens && items.length - start > Math.max(keepLast, 1)) total -= estimateTokens(items[start++].text ?? '');
+  return items.slice(start);
+}
+
+/** Ringkasan masuk sebagai data di giliran user pertama, bukan di system prompt, karena isinya berasal dari kontak. */
+export function prependSummary(turns: ChatTurn[], header: string, summary: string | null | undefined): ChatTurn[] {
+  if (!summary?.trim() || !turns.length) return turns;
+  const [first, ...rest] = turns;
+  return [{ ...first, content: joinContent(`${header}\n${summary.trim()}`, first.content) }, ...rest];
 }
 
 export function renderSignature(template: string, personaName: string): string {
@@ -101,7 +145,9 @@ export function buildTurns(history: HistoryItem[], opts: { labels: PromptLabels;
   const turns: ChatTurn[] = [];
   for (const h of history) {
     const media = h.mediaKind ? (L.media[h.mediaKind] ?? L.media.other ?? `[${h.mediaKind}]`) : '';
-    let text = [media, h.text?.trim() ?? ''].filter(Boolean).join(' ');
+    // Nama file adalah data dari kontak: satu baris, dipendekkan.
+    const file = h.fileName?.replace(/\s+/g, ' ').trim().slice(0, 120);
+    let text = [media, file, h.mediaNote, h.text?.trim() ?? ''].filter(Boolean).join(' ');
     if (!text) continue;
     let role: ChatTurn['role'];
     if (h.senderType === 'contact') {
@@ -113,8 +159,9 @@ export function buildTurns(history: HistoryItem[], opts: { labels: PromptLabels;
       else text = `${L.staff_prefix} ${text}`;
     }
     const last = turns[turns.length - 1];
-    if (last?.role === role) last.content += `\n\n${text}`;
-    else turns.push({ role, content: text });
+    const content: ChatTurn['content'] = h.attachment && role === 'user' ? [h.attachment, { type: 'text', text }] : text;
+    if (last?.role === role) last.content = joinContent(last.content, content);
+    else turns.push({ role, content });
   }
   while (turns.length && turns[0].role !== 'user') turns.shift();
   // Giliran terakhir harus dari user agar model menjawab.

@@ -35,6 +35,12 @@ export interface OutgoingContent {
   document?: { buffer: Buffer; mimetype: string; fileName: string; caption?: string };
 }
 
+export interface SendOptions {
+  messageId?: string;
+  /** Bentuk pesan yang benar-benar terkirim (berisi kunci media), untuk pengiriman ulang. */
+  onSent?: (raw: unknown) => void;
+}
+
 export interface GatewayEvents {
   onStatus?(sessionId: string, status: SessionStatus, detail?: string): void | Promise<void>;
   onQr?(sessionId: string, qr: string): void;
@@ -54,7 +60,7 @@ export interface WhatsAppGateway {
   lastInboundAt(sessionId: string): Date | undefined;
   /** ID untuk pesan keluar; pemanggil mencatatnya ke DB SEBELUM `send`. */
   newMessageId(sessionId: string): string;
-  send(sessionId: string, jid: string, content: OutgoingContent, opts?: { messageId?: string }): Promise<string>;
+  send(sessionId: string, jid: string, content: OutgoingContent, opts?: SendOptions): Promise<string>;
   downloadMedia(sessionId: string, raw: unknown): Promise<Buffer>;
   markRead(sessionId: string, raw: unknown[]): Promise<void>;
   setTyping(sessionId: string, jid: string, typing: boolean): Promise<void>;

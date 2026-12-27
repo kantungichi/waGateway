@@ -71,6 +71,7 @@ export class RulesController {
     return this.db.chat.findMany({
       where: { type: 'group', ...(sessionId ? { sessionId } : {}), OR: [{ allowlisted: true }, { blocked: true }] },
       orderBy: { title: 'asc' },
+      omit: { summaryUntilId: true }, // BigInt; hanya untuk server
     });
   }
 
@@ -87,6 +88,7 @@ export class RulesController {
       where: { sessionId_remoteJid: { sessionId, remoteJid: groupJid } },
       create: { sessionId, remoteJid: groupJid, type: 'group', title, ...flags },
       update: { ...(title ? { title } : {}), ...flags },
+      omit: { summaryUntilId: true },
     });
     await this.audit.record(`admin:${req.admin!.id}`, 'rules.group_set', { sessionId, groupJid, ...flags });
     return chat;

@@ -93,3 +93,29 @@ export function needsHumanText(reason: string | null | undefined): string {
 export function cleanPhoneInput(s: string): string {
   return s.replace(/[^\d+]/g, '');
 }
+
+/** Alamat file media di backend; browser mengirim cookie login sendiri. */
+export function mediaUrl(id: string, opts: { hd?: boolean; download?: boolean } = {}): string {
+  const q = [opts.hd ? 'variant=hd' : '', opts.download ? 'download=1' : ''].filter(Boolean).join('&');
+  return `/api/media/${id}${q ? `?${q}` : ''}`;
+}
+
+export function fileSize(n: number | null | undefined): string {
+  if (!n) return '';
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** Reaksi per pengirim → ringkas per emoji: `{a:'👍',b:'👍'}` → `👍 2`. */
+export function reactionSummary(r: Record<string, string> | null | undefined): string {
+  const count = new Map<string, number>();
+  for (const e of Object.values(r ?? {})) count.set(e, (count.get(e) ?? 0) + 1);
+  return [...count].map(([e, n]) => (n > 1 ? `${e} ${n}` : e)).join(' ');
+}
+
+/** Potongan teks di sekitar kata yang dicari, supaya hasilnya terlihat di pesan panjang. */
+export function searchSnippet(text: string | null | undefined, q: string, around = 40): string {
+  if (!text) return '';
+  const at = text.toLowerCase().indexOf(q.trim().toLowerCase());
+  if (at <= around) return text.slice(0, around * 3);
+  return `…${text.slice(at - around, at + around * 2)}`;
+}

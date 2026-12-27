@@ -23,6 +23,7 @@ import type {
   IncomingMessage,
   MediaKind,
   OutgoingContent,
+  SendOptions,
   SessionStatus,
   WhatsAppGateway,
 } from './whatsapp-gateway.interface';
@@ -244,7 +245,7 @@ export class BaileysGateway implements WhatsAppGateway {
     this.setStatus(sessionId, 'logged_out', 'logout dari backend');
   }
 
-  async send(sessionId: string, jid: string, content: OutgoingContent, opts: { messageId?: string } = {}): Promise<string> {
+  async send(sessionId: string, jid: string, content: OutgoingContent, opts: SendOptions = {}): Promise<string> {
     const h = this.get(sessionId);
     // ID dibuat sendiri dan dicatat SEBELUM kirim, karena event upsert untuk
     // pesan kita bisa tiba sebelum sendMessage selesai.
@@ -261,6 +262,7 @@ export class BaileysGateway implements WhatsAppGateway {
           }
         : { text: content.text ?? '' };
     const sent = await h.sock.sendMessage(jid, payload, { messageId });
+    if (sent) opts.onSent?.(sent);
     return sent?.key.id ?? messageId;
   }
 

@@ -29,6 +29,10 @@ export interface Chat {
   aiPausedUntil: string | null;
   aiPausedIndefinitely: boolean;
   pauseMinutes: number | null;
+  personaId: number | null;
+  /** Ringkasan pesan lama yang dibaca AI (FR-H2). */
+  summary: string | null;
+  summaryAt: string | null;
   needsHuman: boolean;
   needsHumanReason: string | null;
   aiResumedAt: string | null;
@@ -48,9 +52,19 @@ export interface Media {
   mime: string | null;
   fileName: string | null;
   size: number | null;
-  pathHd: string | null;
   sizeHd: number | null;
+  /** File ada di server. */
+  available: boolean;
+  hd: boolean;
   error: string | null;
+}
+
+export interface Quoted {
+  id: string;
+  text: string | null;
+  senderType: SenderType;
+  personaName: string | null;
+  messageType: string | null;
 }
 
 export interface LlmCallInfo {
@@ -79,7 +93,16 @@ export interface Message {
   waTimestamp: string;
   media?: Media | null;
   llmCall?: LlmCallInfo | null;
+  quoted?: Quoted | null;
+  reactions?: Record<string, string> | null;
 }
+
+/** Hasil pencarian teks di seluruh riwayat. */
+export interface SearchHit extends Message {
+  chat: Pick<Chat, 'id' | 'sessionId' | 'type' | 'title' | 'remoteJid' | 'contact'>;
+}
+
+export type ChatFilter = 'all' | 'unread' | 'needsHuman' | 'paused' | 'group' | 'private';
 
 export interface ActiveHours {
   mode: '24h' | 'range';
@@ -130,6 +153,25 @@ export interface Persona {
   isDefault: boolean;
 }
 
+export interface PersonaVersion {
+  id: number;
+  version: number;
+  name: string;
+  content: PersonaContent;
+  createdAt: string;
+}
+
+/** Hasil ruang uji (FR-F4); `model` null bila dibalas teks tetap tanpa memanggil model. */
+export interface TestResult {
+  text: string;
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  latencyMs: number;
+  tools: string[];
+}
+
 export interface Setting {
   key: string;
   value: unknown;
@@ -163,6 +205,7 @@ export interface HealthDetail {
 export type AppEvent =
   | { type: 'message.new'; chatId: number; sessionId: string; message: Message }
   | { type: 'message.ack'; chatId: number; waMessageId: string; ack: number }
+  | { type: 'message.reaction'; chatId: number; waMessageId: string; reactions: Record<string, string> }
   | { type: 'chat.updated'; chatId: number; sessionId: string }
   | { type: 'session.status'; sessionId: string; status: string; detail?: string }
   | { type: 'session.qr'; sessionId: string; qr: string }

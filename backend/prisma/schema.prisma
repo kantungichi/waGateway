@@ -1,4 +1,4 @@
-// Skema Fase 1 (PRD § Model Data). Tabel Fase 3/4 (school_connection,
+// Skema Fase 1 dan 2 (PRD § Model Data). Tabel Fase 3/4 (school_connection,
 // pending_action, backup_run) menyusul di fasenya.
 
 generator client {
@@ -129,11 +129,18 @@ model Chat {
   needsHumanReason String?  @map("needs_human_reason")
   /// Saat admin mengaktifkan AI lagi; pesan sebelum ini hanya konteks, tidak dibalas atau dicek eskalasi ulang.
   aiResumedAt     DateTime? @map("ai_resumed_at")
+  /// Persona khusus grup (FR-F2); null = persona sesi.
+  personaId       Int?      @map("persona_id")
+  /// Ringkasan pesan lama (FR-H2) sampai dan termasuk `summaryUntilId`.
+  summary         String?
+  summaryUntilId  BigInt?   @map("summary_until_id")
+  summaryAt       DateTime? @map("summary_at")
   lastMessageAt   DateTime? @map("last_message_at")
   unreadCount     Int       @default(0) @map("unread_count")
   createdAt       DateTime  @default(now()) @map("created_at")
   session         WaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   contact         Contact?  @relation(fields: [contactId], references: [id])
+  persona         Persona?  @relation(fields: [personaId], references: [id], onDelete: SetNull)
   messages        Message[]
 
   @@unique([sessionId, remoteJid])
@@ -169,6 +176,8 @@ model Message {
   /// 0 menunggu, 1 server, 2 terkirim, 3 dibaca/diterima, 4 dibaca, 5 diputar; -1 gagal kirim.
   ack            Int?
   personaName    String?    @map("persona_name")
+  /// Reaksi (FR-C2): `{ "<pengirim>": "👍" }`.
+  reactions      Json?
   raw            Json?
   waTimestamp    DateTime   @default(now()) @map("wa_timestamp")
   createdAt      DateTime   @default(now()) @map("created_at")
@@ -178,6 +187,8 @@ model Message {
 
   @@index([chatId, waTimestamp])
   @@index([chatId, senderType, waTimestamp])
+  /// Pencarian teks (FR-C5); butuh ekstensi pg_trgm (dibuat di migrasi).
+  @@index([text(ops: raw("gin_trgm_ops"))], type: Gin, map: "message_text_trgm_idx")
   @@map("message")
 }
 
@@ -232,11 +243,12 @@ model Persona {
   updatedAt DateTime         @updatedAt @map("updated_at")
   versions  PersonaVersion[]
   sessions  WaSession[]
+  chats     Chat[]
 
   @@map("persona")
 }
 
-/// Riwayat versi persona (FR-F3); UI-nya Fase 2, barisnya sudah ditulis sejak Fase 1.
+/// Riwayat versi persona (FR-F3).
 model PersonaVersion {
   id        Int      @id @default(autoincrement())
   personaId Int      @map("persona_id")
@@ -272,6 +284,8 @@ model LlmCallLog {
   chatId       Int?     @map("chat_id")
   /// Pesan balasan AI yang dihasilkan (bila terkirim).
   messageId    BigInt?  @unique @map("message_id")
+  /// reply | summary | test
+  purpose      String   @default("reply")
   model        String
   inputTokens  Int      @default(0) @map("input_tokens")
   outputTokens Int      @default(0) @map("output_tokens")
