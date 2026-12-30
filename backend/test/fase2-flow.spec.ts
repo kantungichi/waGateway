@@ -26,6 +26,7 @@ import { MediaController } from '../src/inbox/media.controller';
 import { IngestService } from '../src/ingest/ingest.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SettingsService } from '../src/settings/settings.service';
+import { isUserContent } from '../src/whatsapp/baileys.gateway';
 import { OutboxService } from '../src/whatsapp/outbox.service';
 import { SessionManager } from '../src/whatsapp/session-manager.service';
 import type { IncomingMessage, OutgoingContent, SendOptions } from '../src/whatsapp/whatsapp-gateway.interface';
@@ -205,6 +206,35 @@ run('Fase 2 (Postgres + HTTP)', () => {
       await e.say({ ...doc, text: 'jam berapa buka?', file: await makePdf(21) });
       await e.process();
       expect(calls[1].messages.at(-1)!.content).toBe('[dokumen] surat.pdf (terlalu besar, tidak bisa dibaca) jam berapa buka?');
+    });
+
+    it('album: pembungkus tidak disimpan; video dibalas teks tetap, foto dijawab sekali', async () => {
+      const c = await newContact();
+      const d = await newContact();
+      // Saringan yang sama dengan `messages.upsert` di gateway.
+      const receive = async (to: typeof c, over: Parameters<typeof c.say>[0] & { message: proto.IMessage }) => {
+        if (isUserContent({ message: over.message })) await to.say(over);
+      };
+      const stored = async (of: typeof c) => db.message.count({ where: { chatId: (await of.chat()).id, senderType: 'contact' } });
+
+      await receive(c, { messageType: 'albumMessage', message: { albumMessage: { expectedVideoCount: 2 } } });
+      for (let i = 0; i < 2; i++) {
+        await receive(c, { media: { kind: 'video', mime: 'video/mp4' }, file: Buffer.from(`mp4-${i}`), message: { videoMessage: {} } });
+      }
+      await c.process();
+      expect(calls).toHaveLength(0);
+      expect(sent).toHaveLength(1);
+      expect(await stored(c)).toBe(2);
+
+      await receive(d, { messageType: 'albumMessage', message: { albumMessage: { expectedImageCount: 3 } } });
+      for (let i = 1; i <= 3; i++) {
+        await receive(d, { media: { kind: 'image', mime: 'image/jpeg' }, file: await photo(100 * i, 100), message: { imageMessage: {} } });
+      }
+      await d.process();
+      expect(calls).toHaveLength(1);
+      expect(sent).toHaveLength(2);
+      expect(blocks().filter((b) => b.type === 'image')).toHaveLength(3);
+      expect(await stored(d)).toBe(3);
     });
 
     it('voice note: teks tetap atau diam sesuai setting; tidak memanggil model', async () => {

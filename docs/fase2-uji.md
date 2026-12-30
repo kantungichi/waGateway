@@ -1,6 +1,6 @@
 # Uji Coba Fase 2
 
-Daftar uji dengan Claude dan WhatsApp sungguhan. Isi kolom Hasil dengan Lolos atau Gagal. ★ = wajib lolos, ⚠ = dugaan bug. **Hanya kirim ke nomor uji.**
+Daftar uji dengan Claude dan WhatsApp sungguhan. Isi kolom Hasil dengan Lolos atau Gagal. ★ = wajib lolos. **Hanya kirim ke nomor uji.**
 
 ## File contoh
 Dari `backend/`: `node scripts/make-test-samples.mjs`. Hasilnya di `media/_uji/` (tidak ikut commit). Semua data fiktif.
@@ -26,7 +26,7 @@ Dari `backend/`: `node scripts/make-test-samples.mjs`. Hasilnya di `media/_uji/`
 ## Tahap 1: Otomatis
 | ID | Uji | Harapan | Hasil | Catatan |
 |---|---|---|---|---|
-| O1 | `backend`: `npm test`, `npm run lint` | Semua lulus; `fase2-flow` dan `reply-flow` **tidak di-skip** | Belum lengkap | 30 Des 2026, Node 24: typecheck bersih, 17 suite (116 tes) lulus, tidak ada yang gagal. 3 suite Postgres (29 tes) **di-skip** karena `DATABASE_URL`/`ENCRYPTION_KEY` tidak ada di lingkungan itu: `fase2-flow`, `reply-flow`, `prisma-auth-row-store`. Ulangi di mesin dengan Postgres dan seed |
+| O1 | `backend`: `npm test`, `npm run lint` | Semua lulus; `fase2-flow` dan `reply-flow` **tidak di-skip** | Lolos | 31 Des 2026, Node 26 dan Postgres uji terpisah: typecheck bersih, 20 suite (147 tes) lulus, tidak ada yang di-skip |
 | O2 | `frontend`: `npm test`, `npm run build` | Lulus | Lolos | 30 Des 2026: 27 tes lulus, build berhasil |
 | O3 | Jalankan skrip file contoh | 8 file terbentuk; teks di ketiga gambar terbaca | Lolos | 30 Des 2026: jumlah halaman, ukuran, dan gambar diperiksa |
 
@@ -61,11 +61,11 @@ Catatan: ruang uji tidak menyimpan lampiran untuk giliran berikutnya. Lampirkan 
 | M12 | Reaksi 👍 ke balasan AI, lalu tarik | Muncul lalu hilang; AI tidak membalas dan tidak dijeda | | |
 | M13 | Balas berkutip ke pesan lama | Kutipan tampil; diklik melompat ke pesan asal | | |
 | M14 | Foto, lalu teks dalam 3 detik | Satu balasan untuk keduanya | | |
-| M15 ⚠ | 3 foto sekaligus (album) | 3 gelembung, satu balasan, **tanpa gelembung kosong** | | |
-| M16 ⚠ | 2 video sekaligus (album) | Teks tetap, **tanpa** memanggil model | | |
+| M15 | 3 foto sekaligus (album) | 3 gelembung, satu balasan, **tanpa gelembung kosong** | | |
+| M16 | 2 video sekaligus (album) | Teks tetap, **tanpa** memanggil model | | |
 | M17 | `media.followup_min` = 0; kirim foto, lalu tanya detail yang belum disebut | AI mengaku isi foto tidak disertakan lagi | | |
 
-⚠ Dugaan bug dari membaca kode: `albumMessage` tidak ada di `SYSTEM_TYPES` (`backend/src/whatsapp/baileys.gateway.ts:44`). Pembungkus album bisa tersimpan sebagai pesan kosong, sehingga M16 tetap memanggil model. Uji ini memastikannya sebelum ada yang diperbaiki.
+M15 dan M16: bug pembungkus album (`albumMessage` tersimpan sebagai pesan kosong dan memanggil model) sudah diperbaiki dan dijaga tes otomatis. Uji di HP setelah versi baru dipasang.
 
 ## Tahap 4: Inbox di dashboard
 | ID | Langkah | Harapan | Hasil | Catatan |

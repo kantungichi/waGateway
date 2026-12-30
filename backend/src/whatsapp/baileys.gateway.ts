@@ -40,8 +40,9 @@ const MEDIA_TYPES: Partial<Record<keyof proto.IMessage, MediaKind>> = {
 /**
  * Pesan sistem WhatsApp (sinkronisasi kunci, history sync, dsb.) yang datang
  * sebagai fromMe; tanpa filter ini mereka salah tercatat sebagai `human_phone`.
+ * `albumMessage` hanya pembungkus kosong; foto dan videonya tiba sebagai pesan sendiri.
  */
-const SYSTEM_TYPES = new Set<string>(['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo']);
+const SYSTEM_TYPES = new Set<string>(['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo', 'albumMessage']);
 
 export function isUserContent(m: Pick<WAMessage, 'message'>): boolean {
   const type = getContentType(normalizeMessageContent(m.message) ?? undefined);
