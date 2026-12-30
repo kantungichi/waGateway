@@ -26,7 +26,7 @@ Dari `backend/`: `node scripts/make-test-samples.mjs`. Hasilnya di `media/_uji/`
 ## Tahap 1: Otomatis
 | ID | Uji | Harapan | Hasil | Catatan |
 |---|---|---|---|---|
-| O1 | `backend`: `npm test`, `npm run lint` | Semua lulus; `fase2-flow` dan `reply-flow` **tidak di-skip** | Belum lengkap | 30 Des 2026, dijalankan dengan Bun: typecheck bersih, 14 suite (105 tes) lulus. 6 suite tidak bisa dimuat (`node:ws` tidak ada di Bun), termasuk `fase2-flow` dan `reply-flow`. Ulangi dengan Node |
+| O1 | `backend`: `npm test`, `npm run lint` | Semua lulus; `fase2-flow` dan `reply-flow` **tidak di-skip** | Belum lengkap | 30 Des 2026, Node 24: typecheck bersih, 17 suite (116 tes) lulus, tidak ada yang gagal. 3 suite Postgres (29 tes) **di-skip** karena `DATABASE_URL`/`ENCRYPTION_KEY` tidak ada di lingkungan itu: `fase2-flow`, `reply-flow`, `prisma-auth-row-store`. Ulangi di mesin dengan Postgres dan seed |
 | O2 | `frontend`: `npm test`, `npm run build` | Lulus | Lolos | 30 Des 2026: 27 tes lulus, build berhasil |
 | O3 | Jalankan skrip file contoh | 8 file terbentuk; teks di ketiga gambar terbaca | Lolos | 30 Des 2026: jumlah halaman, ukuran, dan gambar diperiksa |
 
