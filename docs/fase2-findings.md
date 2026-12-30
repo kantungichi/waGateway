@@ -20,6 +20,8 @@ Status: kode selesai dan teruji otomatis (26 Des 2026). Kriteria "foto dan PDF d
 - `.gitignore` mengabaikan semua folder bernama `media/`; jangan menaruh kode di folder dengan nama itu.
 
 ## Uji manual yang tersisa (nomor uji saja)
+Daftar lengkap beserta hasil yang diharapkan: `docs/fase2-uji.md`. Ringkasnya:
+
 1. Isi API key Claude, lalu di Ruang uji kirim satu foto dan satu PDF contoh; jawabannya harus sesuai isi.
 2. Dari HP uji: foto biasa, foto HD, PDF kecil, PDF lebih dari 20 halaman, voice note, video, reaksi, dan balasan berkutip.
 3. Dari dashboard: kirim foto dan PDF; pastikan sampai di HP uji dan AI terjeda.
