@@ -81,11 +81,11 @@ export function messagePreview(m: Pick<Message, 'text' | 'messageType'> | null |
   return t ? `[${t}]` : '';
 }
 
-/** Alasan "butuh manusia" dari backend (`escalation:<kata>`, `budget_exceeded`, `llm_error`, `llm_empty`). */
+/** Alasan "butuh manusia" dari backend (`escalation:<kata>`, `budget_exceeded`, `llm_error`, `llm_empty`, `payment_proof`). */
 export function needsHumanText(reason: string | null | undefined): string {
   if (!reason) return '-';
   if (reason.startsWith('escalation:')) return `kata kunci eskalasi "${reason.slice('escalation:'.length)}"`;
-  const map: Record<string, string> = { budget_exceeded: 'anggaran habis', llm_error: 'model gagal', llm_empty: 'model tidak memberi jawaban' };
+  const map: Record<string, string> = { budget_exceeded: 'anggaran habis', llm_error: 'model gagal', llm_empty: 'model tidak memberi jawaban', payment_proof: 'bukti pembayaran perlu diperiksa' };
   return map[reason] ?? reason;
 }
 

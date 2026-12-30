@@ -65,6 +65,7 @@ describe('needsHumanText', () => {
   it('menerjemahkan kode alasan', () => {
     expect(needsHumanText('escalation:komplain')).toBe('kata kunci eskalasi "komplain"');
     expect(needsHumanText('budget_exceeded')).toBe('anggaran habis');
+    expect(needsHumanText('payment_proof')).toBe('bukti pembayaran perlu diperiksa');
     expect(needsHumanText(null)).toBe('-');
     expect(needsHumanText('lain')).toBe('lain');
   });

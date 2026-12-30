@@ -237,6 +237,37 @@ run('Fase 2 (Postgres + HTTP)', () => {
       expect(await stored(d)).toBe(3);
     });
 
+    it('bukti pembayaran: balasan terkirim tanpa penanda, chat ditandai butuh manusia, AI diam sampai diaktifkan', async () => {
+      llmText = 'Admin akan memeriksanya.\n[[ADMIN]]';
+      const c = await newContact();
+      await c.say({ media: { kind: 'image', mime: 'image/jpeg' }, file: await photo(100, 100), message: { imageMessage: {} } });
+      await c.process();
+      expect(calls[0].system).toContain('tulis [[ADMIN]]');
+      expect(sent[0].text).toBe('Admin akan memeriksanya.\n\n-Akira');
+      const chat = await c.chat();
+      expect(chat).toMatchObject({ needsHuman: true, needsHumanReason: 'payment_proof' });
+
+      await c.say({ text: 'sudah dicek?' });
+      await c.process();
+      expect(sent).toHaveLength(1);
+
+      llmText = 'Baik.';
+      await agent.resume(chat.id);
+      await c.say({ text: 'jadwal ujian kapan?' });
+      await c.process();
+      expect(sent).toHaveLength(2);
+      expect((await c.chat()).needsHuman).toBe(false);
+    });
+
+    it('handoff.enabled mati: tanpa aturan penanda', async () => {
+      settings.overrides['handoff.enabled'] = false;
+      const c = await newContact();
+      await c.say({ text: 'halo' });
+      await c.process();
+      delete settings.overrides['handoff.enabled'];
+      expect(calls[0].system).not.toContain('[[ADMIN]]');
+    });
+
     it('voice note: teks tetap atau diam sesuai setting; tidak memanggil model', async () => {
       const voice = { media: { kind: 'audio' as const, mime: 'audio/ogg; codecs=opus' }, message: { audioMessage: {} }, file: Buffer.from('ogg') };
       const c = await newContact();

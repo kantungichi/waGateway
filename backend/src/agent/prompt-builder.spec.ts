@@ -1,4 +1,4 @@
-import { appendSignature, buildSystemPrompt, buildTurns, type PromptLabels, renderSignature } from './prompt-builder';
+import { appendSignature, buildSystemPrompt, buildTurns, type PromptLabels, renderSignature, takeHandoff } from './prompt-builder';
 
 const labels: PromptLabels = {
   persona_header: '## Persona',
@@ -99,5 +99,16 @@ describe('buildTurns', () => {
     expect(buildTurns([{ senderType: 'contact', text: 'halo', senderLabel: 'Budi' }], { ...opts, isGroup: true })).toEqual([
       { role: 'user', content: '[Budi] halo' },
     ]);
+  });
+});
+
+describe('takeHandoff', () => {
+  it('membuang penanda dan melaporkannya', () => {
+    expect(takeHandoff('Admin akan memeriksa.\n\n[[ADMIN]]', '[[ADMIN]]')).toEqual({ text: 'Admin akan memeriksa.', handoff: true });
+    expect(takeHandoff('[[ADMIN]]', '[[ADMIN]]')).toEqual({ text: '', handoff: true });
+  });
+  it('tanpa penanda atau penanda kosong: teks tidak berubah', () => {
+    expect(takeHandoff('halo', '[[ADMIN]]')).toEqual({ text: 'halo', handoff: false });
+    expect(takeHandoff('halo', ' ')).toEqual({ text: 'halo', handoff: false });
   });
 });

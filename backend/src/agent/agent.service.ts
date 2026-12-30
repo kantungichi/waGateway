@@ -25,6 +25,7 @@ import {
   prependSummary,
   type PromptLabels,
   renderSignature,
+  takeHandoff,
   trimHistory,
 } from './prompt-builder';
 
@@ -342,7 +343,7 @@ export class AgentService implements OnModuleDestroy {
     });
 
     const system = buildSystemPrompt({
-      baseRules: this.settings.str('persona.base_rules'),
+      baseRules: this.baseRules(),
       personaName: persona.name,
       persona: persona.content as PersonaContent,
       labels,
@@ -369,8 +370,33 @@ export class AgentService implements OnModuleDestroy {
       await this.flagNeedsHuman(chatId, chat.sessionId, 'llm_empty');
       return;
     }
-    const sent = await this.deliver(chatId, persona.name, call.result.text);
-    if (sent) await this.db.llmCallLog.update({ where: { id: call.logId }, data: { messageId: sent.id } });
+    const { text, handoff } = this.readHandoff(call.result.text);
+    if (!text) {
+      // Model hanya menulis penanda: tetap serahkan ke admin.
+      await this.sessions.gateway.setTyping(chat.sessionId, chat.remoteJid, false).catch(() => undefined);
+      await this.flagNeedsHuman(chatId, chat.sessionId, 'payment_proof');
+      return;
+    }
+    const sent = await this.deliver(chatId, persona.name, text);
+    if (!sent) return;
+    await this.db.llmCallLog.update({ where: { id: call.logId }, data: { messageId: sent.id } });
+    // Setelah terkirim, karena `deliver` membatalkan balasan bila chat sudah butuh manusia.
+    if (handoff) {
+      await this.flagNeedsHuman(chatId, chat.sessionId, 'payment_proof');
+      await this.audit.record('ai', 'chat.escalated', { chatId, reason: 'payment_proof' });
+    }
+  }
+
+  /** Aturan dasar, ditambah aturan bukti pembayaran bila `handoff.enabled`. */
+  private baseRules() {
+    const base = this.settings.str('persona.base_rules').trim();
+    if (!this.settings.bool('handoff.enabled')) return base;
+    return `${base}\n${this.settings.str('prompt.handoff').replaceAll('{marker}', this.settings.str('handoff.marker')).trim()}`;
+  }
+
+  private readHandoff(text: string) {
+    if (!this.settings.bool('handoff.enabled')) return { text, handoff: false };
+    return takeHandoff(text, this.settings.str('handoff.marker'));
   }
 
   /** FR-C7: tanda dibaca dikirim saat AI akan membalas, lalu indikator mengetik. */
@@ -458,7 +484,7 @@ export class AgentService implements OnModuleDestroy {
       else if (p) last.attachment = p.block;
     }
 
-    const system = buildSystemPrompt({ baseRules: this.settings.str('persona.base_rules'), personaName: o.personaName, persona: o.persona, labels });
+    const system = buildSystemPrompt({ baseRules: this.baseRules(), personaName: o.personaName, persona: o.persona, labels });
     const messages = buildTurns(items, { labels, signature, isGroup: false });
     if (!messages.length) throw new BadRequestException('Pesan uji kosong');
     let call;
@@ -469,7 +495,7 @@ export class AgentService implements OnModuleDestroy {
     }
     if (!call.result.text) throw new BadRequestException(`Model tidak memberi jawaban (${call.result.stopReason ?? '-'})`);
     return {
-      text: sign(call.result.text),
+      text: sign(this.readHandoff(call.result.text).text),
       model: call.result.model,
       inputTokens: call.result.usage.inputTokens,
       outputTokens: call.result.usage.outputTokens,

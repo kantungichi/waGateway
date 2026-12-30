@@ -106,6 +106,16 @@ export function stripSignature(text: string, signature: string): string {
 }
 
 /**
+ * Penanda serah ke admin yang ditulis model (setting `handoff.marker`) dibuang
+ * dari teks sebelum dikirim; keberadaannya berarti chat harus ditandai "butuh manusia".
+ */
+export function takeHandoff(text: string, marker: string): { text: string; handoff: boolean } {
+  const m = marker.trim();
+  if (!m || !text.includes(m)) return { text, handoff: false };
+  return { text: text.replaceAll(m, '').replace(/\n{3,}/g, '\n\n').trim(), handoff: true };
+}
+
+/**
  * System prompt = aturan keamanan dasar (FR-F5, tidak bisa dihapus lewat persona)
  * + persona + catatan kontak (bila ada).
  */

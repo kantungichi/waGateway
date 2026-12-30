@@ -126,6 +126,8 @@ export class RulesPage implements OnInit {
   readonly ruleKeys = [
     'reply.limit_per_hour',
     'escalation.keywords',
+    'handoff.enabled',
+    'handoff.marker',
     'off_hours.mode',
     'text.off_hours',
     'off_hours.cooldown_hours',

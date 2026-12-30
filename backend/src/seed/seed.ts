@@ -89,11 +89,20 @@ const SETTINGS: S[] = [
     group: 'persona',
     description: 'Instruksi untuk meringkas chat panjang (FR-H2)',
   },
+  {
+    key: 'prompt.handoff',
+    value: `- Bila pesan terbaru kontak berisi bukti transfer atau bukti pembayaran, jawab seperti biasa, katakan admin akan memeriksanya, lalu tulis {marker} di baris terakhir. Penanda ini hanya untuk sistem: jangan dijelaskan, dan jangan ditulis untuk hal lain (misalnya pertanyaan tentang biaya, atau pertanyaan lanjutan tentang bukti lama).`,
+    type: 'text',
+    group: 'persona',
+    description: 'Aturan untuk bukti pembayaran; {marker} diisi dari handoff.marker',
+  },
 
   // Aturan balas
   { key: 'reply.limit_per_hour', value: 20, type: 'number', group: 'rules', description: 'Batas balasan AI per chat per jam (FR-B6)' },
   { key: 'reply.max_age_min', value: 10, type: 'number', group: 'rules', description: 'Pesan lebih tua dari ini (misalnya saat sambung ulang) tidak dibalas dan tidak memicu jeda' },
   { key: 'escalation.keywords', value: ['bicara dengan admin', 'minta admin', 'operator', 'komplain'], type: 'json', group: 'rules', description: 'Kata kunci eskalasi (FR-B7)' },
+  { key: 'handoff.enabled', value: true, type: 'boolean', group: 'rules', description: 'Tandai chat "Butuh manusia" setelah AI membalas bukti pembayaran; AI diam sampai diaktifkan lagi' },
+  { key: 'handoff.marker', value: '[[ADMIN]]', type: 'string', group: 'rules', description: 'Penanda yang ditulis AI untuk sistem; dibuang sebelum balasan dikirim' },
   { key: 'hours.default', value: { mode: '24h' }, type: 'json', group: 'rules', description: 'Jam aktif bawaan bila sesi tidak mengatur sendiri (FR-B5)' },
   { key: 'hours.timezone', value: 'Asia/Jakarta', type: 'string', group: 'rules', description: 'Zona waktu jam aktif dan periode anggaran' },
   { key: 'off_hours.mode', value: 'silent', type: 'string', group: 'rules', description: 'Di luar jam aktif: silent atau message' },
