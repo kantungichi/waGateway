@@ -16,6 +16,7 @@ const base = (over: Partial<ReplyContext> = {}): ReplyContext => ({
   blocked: false,
   allowlisted: true,
   mentionsBot: false,
+  repliesToAi: false,
   activeHours: { mode: '24h' },
   pausedUntil: null,
   pausedIndefinitely: false,
@@ -55,6 +56,10 @@ describe('evaluateReply (PRD langkah 2)', () => {
   });
   it('grup terdaftar dengan mention = balas', () => {
     expect(evaluateReply(base({ chatType: 'group', mentionsBot: true })).reply).toBe(true);
+  });
+  it('grup terdaftar, membalas pesan AI tanpa mention = balas; tidak terdaftar = diam', () => {
+    expect(evaluateReply(base({ chatType: 'group', repliesToAi: true })).reply).toBe(true);
+    expect(evaluateReply(base({ chatType: 'group', repliesToAi: true, allowlisted: false })).reason).toBe('not_allowlisted');
   });
   it('grup tidak terdaftar walau di-mention = diam', () => {
     expect(evaluateReply(base({ chatType: 'group', mentionsBot: true, allowlisted: false })).reason).toBe('not_allowlisted');

@@ -78,6 +78,7 @@ const SETTINGS: S[] = [
     group: 'persona',
     description: 'Keterangan lampiran dan ringkasan yang dibaca model',
   },
+  { key: 'prompt.staff_attachment', value: '[Lampiran di atas dikirim admin ke kontak ini: {file}]', type: 'string', group: 'persona', description: 'Keterangan untuk gambar/PDF yang dikirim admin dari web atau HP; {file} = nama file' },
   {
     key: 'prompt.summary',
     value: `Ringkas percakapan WhatsApp berikut untuk dipakai sebagai konteks balasan selanjutnya.

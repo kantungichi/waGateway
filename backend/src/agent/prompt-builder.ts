@@ -148,11 +148,13 @@ export function buildSystemPrompt(opts: {
  * Riwayat chat -> giliran user/assistant. Pesan kontak = user; AI dan manusia
  * dari pihak sekolah = assistant (balasan manusia diberi awalan agar AI tahu
  * siapa yang menulis, FR-E4). Giliran berurutan dengan peran sama digabung,
- * dan percakapan selalu dimulai dari user.
+ * dan percakapan selalu dimulai dari user. Gambar/PDF hanya boleh di giliran user,
+ * jadi lampiran admin dititipkan ke giliran user berikutnya dengan label `staffAttachment`.
  */
-export function buildTurns(history: HistoryItem[], opts: { labels: PromptLabels; signature: string; isGroup: boolean }): ChatTurn[] {
+export function buildTurns(history: HistoryItem[], opts: { labels: PromptLabels; signature: string; isGroup: boolean; staffAttachment?: string }): ChatTurn[] {
   const L = opts.labels;
   const turns: ChatTurn[] = [];
+  let carried: ContentBlock[] = [];
   for (const h of history) {
     const media = h.mediaKind ? (L.media[h.mediaKind] ?? L.media.other ?? `[${h.mediaKind}]`) : '';
     // Nama file adalah data dari kontak: satu baris, dipendekkan.
@@ -167,9 +169,17 @@ export function buildTurns(history: HistoryItem[], opts: { labels: PromptLabels;
       role = 'assistant';
       if (h.senderType === 'ai') text = stripSignature(text, opts.signature);
       else text = `${L.staff_prefix} ${text}`;
+      if (h.attachment) {
+        const label = (opts.staffAttachment ?? '').replaceAll('{file}', () => file || media).trim();
+        carried.push(h.attachment, ...(label ? [{ type: 'text' as const, text: label }] : []));
+      }
     }
     const last = turns[turns.length - 1];
-    const content: ChatTurn['content'] = h.attachment && role === 'user' ? [h.attachment, { type: 'text', text }] : text;
+    let content: ChatTurn['content'] = h.attachment && role === 'user' ? [h.attachment, { type: 'text', text }] : text;
+    if (role === 'user' && carried.length) {
+      content = joinContent(carried, content);
+      carried = [];
+    }
     if (last?.role === role) last.content = joinContent(last.content, content);
     else turns.push({ role, content });
   }

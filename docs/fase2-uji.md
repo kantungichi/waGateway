@@ -73,6 +73,7 @@ M15 dan M16: bug pembungkus album (`albumMessage` tersimpan sebagai pesan kosong
 |---|---|---|---|---|
 | W1 ★ | Kirim `harga.jpg` + keterangan dari web | Sampai di HP sebagai foto; lencana "Anda (web)"; AI dijeda | | |
 | W2 ★ | Kirim `surat.pdf` dari web | Sampai sebagai dokumen, nama file benar, bisa dibuka | | |
+| W13 ★ | Kirim `surat.pdf` dari web, **Aktifkan AI**, lalu dari HP uji: "ini kapan rapatnya?" | 15 Januari; AI membaca PDF kiriman web | | |
 | W3 | Kirim `17mb.pdf` | Pesan error jelas; tidak ada yang terkirim | | |
 | W4 ★ | Klik foto; buka dan unduh PDF | Foto membesar (versi HD bila ada); PDF terbuka dan terunduh | | |
 | W5 | Putar voice note dan video, geser posisinya | Berjalan normal; ulangi di browser HP (`./dev.sh --lan`) | | |
@@ -92,6 +93,7 @@ M15 dan M16: bug pembungkus album (`albumMessage` tersimpan sebagai pesan kosong
 | P2 | Pasang persona berbeda di grup uji, lalu mention bot | Gaya dan tanda tangan persona grup; chat pribadi tetap Akira | | |
 | P3 | Hapus persona yang dipakai grup | Ditolak dengan pesan jelas | | |
 | G1 ★ | Di grup uji: foto tanpa mention, lalu foto dengan mention di keterangan | Pertama diam, kedua dibalas sesuai isi | | |
+| G2 ★ | Di grup uji: balas (reply) pesan AI tanpa mention, lalu balas pesan anggota lain | Pertama dibalas, kedua diam | | |
 
 ## Tahap 6: Pengaman dan penutup
 | ID | Langkah | Harapan | Hasil | Catatan |
@@ -108,4 +110,4 @@ Kembalikan setting: `reply.limit_per_hour` 20, `media.voice_video_mode` `message
 - Uji tanpa ★ yang gagal dicatat di `docs/fase2-findings.md`, lalu Anda putuskan: perbaiki sekarang atau nanti.
 - Untuk uji yang gagal, catat ID, jam, dan tangkapan layar, supaya lognya bisa ditelusuri.
 
-Bila waktu terbatas, jalankan ★ saja: R1, R2, R5, M1, M3, M4, M5, M9, W1, W2, W4, W6, W7, W11, K1, G1, S1.
+Bila waktu terbatas, jalankan ★ saja: R1, R2, R5, M1, M3, M4, M5, M9, M18, W1, W2, W13, W4, W6, W7, W11, K1, G1, G2, S1.

@@ -69,7 +69,7 @@ Setiap pesan melewati aturan balas sebelum model AI dipanggil, sehingga kontak d
 Alur satu pesan:
 
 1. Soket Baileys menerima pesan lewat event; backend membuang duplikat, lalu menyimpan pesan dan medianya, termasuk pesan yang Anda kirim dari HP.
-2. Aturan balas dicek berurutan: sesi aktif, tidak di daftar blokir, ada di daftar izin, untuk grup ada mention ke AI, dalam jam aktif, chat tidak dijeda, dan batas balasan belum terlewati. Satu saja gagal, AI diam.
+2. Aturan balas dicek berurutan: sesi aktif, tidak di daftar blokir, ada di daftar izin, untuk grup ada mention ke AI atau balasan ke pesan AI, dalam jam aktif, chat tidak dijeda, dan batas balasan belum terlewati. Satu saja gagal, AI diam.
 3. Backend menyusun persona, N pesan terakhir, catatan kontak, serta gambar atau PDF bila ada. Pesan beruntun digabung dalam jeda 3 sampai 5 detik.
 4. Claude dipanggil. Bila perlu tool, operasi baca langsung berjalan ke aplikasi sekolah milik sesi itu, sedangkan operasi tulis masuk antrian persetujuan: AI mengirim ringkasan aksi beserta kode persetujuan ke WA admin, dan antrian yang sama tampil di dashboard.
 5. Balasan dikirim lewat Baileys dengan indikator mengetik, disimpan dengan penanda AI, dan biayanya dicatat.
@@ -94,7 +94,7 @@ Kebutuhan dikelompokkan per area dan diberi kode (FR-A1, FR-B2, dst.) agar mudah
 
 - FR-B1: Per sesi, AI bisa diaktifkan atau dimatikan.
 - FR-B2: Whitelist kontak diatur di halaman Aturan Balas: admin cukup mengetik nomor telepon (format 08xx atau 628xx dinormalisasi). Chat pribadi dari nomor di whitelist langsung dibalas AI tanpa perlu mention; nomor lain tetap tersimpan di inbox tanpa balasan. Sistem mencocokkan nomor dengan identitas WhatsApp (JID atau LID) saat pesan pertama masuk. Hasil Fase 0: chat pribadi datang dengan `remoteJid` berupa LID (`…@lid`) dan nomor telepon di `remoteJidAlt`; di grup, nomor pengirim ada di `participantAlt`. Pencocokan memakai field `Alt` itu, dengan `getPNForLID` sebagai cadangan. Kunci chat tetap `remoteJid` persis seperti diterima.
-- FR-B3: Whitelist grup diatur terpisah dan berisi ID grup (`...@g.us`) dan nama grup. Agar admin tidak perlu mencari ID sendiri, halaman ini menampilkan daftar grup yang diikuti nomor bot (ID dan nama) untuk dipilih, dan ID juga bisa diketik manual. Di grup terdaftar, AI hanya menjawab saat di-mention oleh anggota grup tersebut; pesan grup lain dan pesan tanpa mention hanya disimpan.
+- FR-B3: Whitelist grup diatur terpisah dan berisi ID grup (`...@g.us`) dan nama grup. Agar admin tidak perlu mencari ID sendiri, halaman ini menampilkan daftar grup yang diikuti nomor bot (ID dan nama) untuk dipilih, dan ID juga bisa diketik manual. Di grup terdaftar, AI hanya menjawab saat di-mention atau saat pesan AI dibalas (dikutip) oleh anggota grup tersebut; pesan lain hanya disimpan.
 - FR-B4: Daftar blokir mengalahkan daftar izin.
 - FR-B5: Jam aktif per sesi, diatur di web: "24 jam" atau rentang jam tertentu (misalnya 07.00 sampai 21.00 WIB). Di luar jam, AI diam atau mengirim satu pesan tetap yang bisa diatur.
 - FR-B6: Batas balasan per kontak per jam (default 20) untuk mencegah loop dan spam.

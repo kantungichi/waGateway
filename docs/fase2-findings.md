@@ -6,6 +6,8 @@ Status: kode selesai dan teruji otomatis (26 Des 2026). Kriteria "foto dan PDF d
 - **Gambar (FR-G1, G5):** HD diutamakan, turun ke SD bila HD rusak. Diluruskan, diperkecil ke `media.image_max_px` (1568), lalu JPEG. Format dilihat dari isi file; SVG ditolak.
 - **PDF (FR-G2):** dikirim utuh bila di bawah `media.pdf_max_pages` dan `media.pdf_max_mb`. Bila hanya berisi dokumen terlalu besar, dibalas `text.document_too_large` tanpa memanggil model. Bila ada teks, model tetap menjawab dan diberi tahu dokumennya tidak terbaca. PDF terkunci dan jenis lain (Word, Excel) hanya diberi keterangan.
 - **Pertanyaan lanjutan:** gambar/PDF dikirim lagi selama `media.followup_min` (30 menit), maksimal `media.max_per_call` per panggilan. Ini menambah biaya; isi 0 untuk mematikan.
+- **Kiriman admin:** gambar/PDF dari web atau HP bot ikut dibaca AI selama `media.followup_min`, dengan label `prompt.staff_attachment`. Excel dan Word tetap tidak terbaca.
+- **Grup:** membalas (reply) pesan AI sama dengan mention; membalas pesan orang lain tetap diam.
 - **Voice note dan video (FR-G3):** `media.voice_video_mode` = `message` atau `silent`; tanpa memanggil model.
 - **Ringkasan (FR-H2):** setelah balasan terkirim, pesan yang keluar dari `context.history_n` diringkas setiap `context.summary_every` pesan. Ringkasan berasal dari isi kontak, jadi masuk sebagai data di giliran user, bukan system prompt. Chat lama yang sangat panjang: hanya 100 pesan terakhir sebelum jendela yang ikut ringkasan pertama.
 - **Batas konteks:** `context.max_tokens` memakai perkiraan 3 karakter per token dan **tidak** menghitung gambar/PDF. PDF 20 halaman bisa mencapai puluhan ribu token, di atas target 8.000 di PRD.

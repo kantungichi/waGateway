@@ -34,7 +34,7 @@ import { SettingsForm } from '../shared/settings-form';
       </section>
       <section class="card">
         <h3>Label prompt dan ringkasan</h3>
-        <app-settings-form [keys]="['prompt.labels', 'prompt.media_notes', 'prompt.summary', 'prompt.handoff']" />
+        <app-settings-form [keys]="['prompt.labels', 'prompt.media_notes', 'prompt.staff_attachment', 'prompt.summary', 'prompt.handoff']" />
       </section>
       <section class="card">
         <h3>Login dan sistem</h3>

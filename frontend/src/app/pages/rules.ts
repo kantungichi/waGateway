@@ -60,7 +60,7 @@ import { SettingsForm } from '../shared/settings-form';
           <h3>Daftar izin grup</h3>
           <button type="button" class="link" (click)="loadGroups(true)">Muat ulang daftar grup</button>
         </div>
-        <p class="small muted">Di grup yang diizinkan, AI hanya menjawab saat di-mention. Pastikan anggota grup boleh menerima balasan AI.</p>
+        <p class="small muted">Di grup yang diizinkan, AI hanya menjawab saat di-mention atau saat pesannya dibalas. Pastikan anggota grup boleh menerima balasan AI.</p>
         <form class="row wrap gap" (ngSubmit)="addGroup()">
           <select name="pick" class="grow" [(ngModel)]="pickJid">
             <option value="">Pilih grup yang diikuti bot…</option>
@@ -252,7 +252,7 @@ export class RulesPage implements OnInit {
     const jid = this.manualMode ? this.manualJid.trim() : this.pickJid;
     if (!jid) return;
     const g = this.groups().find((x) => x.id === jid);
-    if (!confirm(`Izinkan AI membalas di grup "${g?.subject ?? jid}" saat di-mention?`)) return;
+    if (!confirm(`Izinkan AI membalas di grup "${g?.subject ?? jid}" saat di-mention atau saat pesannya dibalas?`)) return;
     return this.run(async () => {
       await this.api.setRuleGroup({ sessionId: this.sessionId, groupJid: jid, title: g?.subject, allowlisted: true, blocked: false });
       this.pickJid = this.manualJid = '';

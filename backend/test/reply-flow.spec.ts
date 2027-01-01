@@ -217,6 +217,17 @@ run('Alur balas Fase 1 (Postgres)', () => {
     await agent.process(chat.id);
     expect(sent).toHaveLength(1);
     expect(llmCalls[0].messages.at(-1)!.content).toContain('[6287777777777] @bot jam berapa?');
+
+    // Membalas pesan AI tanpa mention: dijawab. Membalas pesan anggota lain: diam.
+    const rows = await messagesOf(GROUP);
+    const ai = rows.find((m) => m.senderType === 'ai')!;
+    const member = rows.find((m) => m.senderType === 'contact')!;
+    await ingest.handle(incoming({ ...g, text: 'bukan untuk bot', replyToWaId: member.waMessageId }));
+    await agent.process(chat.id);
+    expect(sent).toHaveLength(1);
+    await ingest.handle(incoming({ ...g, text: 'kalau besok?', replyToWaId: ai.waMessageId }));
+    await agent.process(chat.id);
+    expect(sent).toHaveLength(2);
   });
 
   it('foto HD: anak tiba dulu, lalu induk; satu gelembung, AI dipicu sekali', async () => {

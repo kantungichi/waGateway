@@ -208,6 +208,29 @@ run('Fase 2 (Postgres + HTTP)', () => {
       expect(calls[1].messages.at(-1)!.content).toBe('[dokumen] surat.pdf (terlalu besar, tidak bisa dibaca) jam berapa buka?');
     });
 
+    it('PDF dan foto kiriman admin dari web ikut terbaca; Excel diberi keterangan', async () => {
+      const c = await newContact();
+      await c.say({ text: 'halo' });
+      const chatId = (await c.chat()).id;
+      const staff = async (kind: string, mime: string, fileName: string, buf: Buffer) => {
+        const path = join(mediaDir, `${++seq}-${fileName}`);
+        await writeFile(path, buf);
+        await db.message.create({
+          data: { chatId, waMessageId: `WEB${seq}${tag}`, direction: 'out', senderType: 'human_web', media: { create: { kind, mime, fileName, path, size: buf.length, sha256: `${seq}${tag}` } } },
+        });
+      };
+      await staff('document', 'application/pdf', 'sptjm.pdf', await makePdf(1));
+      await staff('image', 'image/jpeg', 'harga.jpg', await photo(50, 50));
+      await staff('document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'soal.xlsx', Buffer.from('PK'));
+      await new Promise((r) => setTimeout(r, 5));
+      await c.say({ text: 'kalau ini bisa baca?' });
+      await c.process();
+      expect(calls[0].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+      expect(blocks().map((b) => b.type)).toEqual(['pdf', 'text', 'image', 'text', 'text']);
+      expect(JSON.stringify(blocks()[1])).toContain('sptjm.pdf');
+      expect(calls[0].messages[1].content).toContain('soal.xlsx (jenis file ini tidak bisa dibaca)');
+    });
+
     it('album: pembungkus tidak disimpan; video dibalas teks tetap, foto dijawab sekali', async () => {
       const c = await newContact();
       const d = await newContact();

@@ -15,6 +15,8 @@ export interface ReplyContext {
   /** Pribadi: nomor kontak di daftar izin. Grup: grup di daftar izin. */
   allowlisted: boolean;
   mentionsBot: boolean;
+  /** Grup: pesan membalas (mengutip) pesan AI; berlaku sama dengan mention. */
+  repliesToAi: boolean;
   activeHours: ActiveHours;
   pausedUntil: Date | null;
   pausedIndefinitely: boolean;
@@ -63,7 +65,7 @@ export function evaluateReply(c: ReplyContext): ReplyDecision {
   if (!c.sessionConnected) return no('session_disconnected');
   if (c.blocked) return no('blocked'); // FR-B4: blokir mengalahkan izin
   if (!c.allowlisted) return no('not_allowlisted');
-  if (c.chatType === 'group' && !c.mentionsBot) return no('group_no_mention');
+  if (c.chatType === 'group' && !c.mentionsBot && !c.repliesToAi) return no('group_no_mention');
   if (!isWithinActiveHours(c.activeHours, c.now, c.timeZone)) return no('off_hours');
   if (isPaused(c.pausedUntil, c.pausedIndefinitely, c.now)) return no('paused');
   if (c.needsHuman) return no('needs_human');

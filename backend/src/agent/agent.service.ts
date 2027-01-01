@@ -129,6 +129,11 @@ export class AgentService implements OnModuleDestroy {
       });
       senderBlocked = !!sender?.blocked;
     }
+    // Grup: membalas pesan AI dianggap memanggil AI, sama seperti mention (FR-B3).
+    const quotedIds = isGroup ? pending.map((m) => m.replyToWaId).filter((x): x is string => !!x) : [];
+    const repliesToAi =
+      quotedIds.length > 0 &&
+      (await this.db.message.count({ where: { chatId, senderType: 'ai', waMessageId: { in: quotedIds } } })) > 0;
     const aiLastHour = await this.db.message.count({
       where: { chatId, senderType: 'ai', waTimestamp: { gt: new Date(now.getTime() - 3_600_000) } },
     });
@@ -142,6 +147,7 @@ export class AgentService implements OnModuleDestroy {
       blocked: chat.blocked || (isGroup ? senderBlocked : !!chat.contact?.blocked),
       allowlisted: isGroup ? chat.allowlisted : !!chat.contact?.allowlisted,
       mentionsBot: pending.some((m) => m.mentionsBot),
+      repliesToAi,
       activeHours: parseActiveHours(chat.session.activeHours ?? this.settings.get('hours.default')),
       pausedUntil: chat.aiPausedUntil,
       pausedIndefinitely: chat.aiPausedIndefinitely,
@@ -299,11 +305,12 @@ export class AgentService implements OnModuleDestroy {
     });
     historyRows.reverse();
 
-    // Gambar/PDF: pesan yang sedang dijawab, ditambah yang masih baru untuk pertanyaan lanjutan. Terbaru didahulukan.
+    // Gambar/PDF: pesan yang sedang dijawab, ditambah yang masih baru untuk pertanyaan lanjutan,
+    // termasuk kiriman admin dari web atau HP. Terbaru didahulukan.
     const pendingIds = new Set(pending.map((m) => m.id));
     const followupSince = Date.now() - this.settings.num('media.followup_min') * 60_000;
     const chosen = historyRows
-      .filter((m) => m.senderType === 'contact' && m.media && isReadableKind(m.media.kind))
+      .filter((m) => m.media && isReadableKind(m.media.kind))
       .filter((m) => pendingIds.has(m.id) || m.waTimestamp.getTime() >= followupSince)
       .reverse()
       .slice(0, this.settings.num('media.max_per_call'));
@@ -330,7 +337,7 @@ export class AgentService implements OnModuleDestroy {
     const items: HistoryItem[] = historyRows.map((m) => {
       const p = prepared.get(m.id);
       const issue = issueOf(m.id);
-      const readable = m.senderType === 'contact' && !!m.media && isReadableKind(m.media.kind);
+      const readable = !!m.media && isReadableKind(m.media.kind);
       return {
         senderType: m.senderType,
         text: m.text,
@@ -351,7 +358,7 @@ export class AgentService implements OnModuleDestroy {
     });
     const summary = summarize ? chat.summary : null;
     const room = this.settings.num('context.max_tokens') - estimateTokens(system) - estimateTokens(summary ?? '');
-    const turns = prependSummary(buildTurns(trimHistory(items, room, pending.length), { labels, signature, isGroup }), notes.summary_header, summary);
+    const turns = prependSummary(buildTurns(trimHistory(items, room, pending.length), { labels, signature, isGroup, staffAttachment: this.settings.str('prompt.staff_attachment') }), notes.summary_header, summary);
     if (!turns.length) return;
 
     await this.startReply(chat, pending);

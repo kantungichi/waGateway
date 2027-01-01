@@ -312,7 +312,7 @@ const FILTERS: { id: ChatFilter; label: string }[] = [
           <h4>Aturan</h4>
           <label class="check">
             <input type="checkbox" [checked]="isAllowed(c)" (change)="setAllowed($any($event.target).checked)" />
-            {{ c.type === 'group' ? 'Grup diizinkan (AI balas saat di-mention)' : 'Di daftar izin (AI membalas)' }}
+            {{ c.type === 'group' ? 'Grup diizinkan (AI balas saat di-mention atau pesannya dibalas)' : 'Di daftar izin (AI membalas)' }}
           </label>
           <label class="check">
             <input type="checkbox" [checked]="isBlocked(c)" (change)="setBlocked($any($event.target).checked)" />
