@@ -10,6 +10,7 @@ export type AppEvent =
   | { type: 'session.status'; sessionId: string; status: string; detail?: string }
   | { type: 'session.qr'; sessionId: string; qr: string }
   | { type: 'session.pairing_code'; sessionId: string; code: string }
+  | { type: 'action.updated'; actionId: number; sessionId: string; status: string }
   | { type: 'alert'; level: 'warning' | 'error'; code: string; sessionId?: string; detail?: unknown };
 
 @Injectable()

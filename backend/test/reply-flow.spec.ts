@@ -17,6 +17,9 @@ import { EncryptionService } from '../src/crypto/encryption.service';
 import { EventsService } from '../src/events/events.service';
 import { IngestService } from '../src/ingest/ingest.service';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ActionsService } from '../src/school/actions.service';
+import { SchoolService } from '../src/school/school.service';
+import { ToolsService } from '../src/school/tools.service';
 import { SettingsService } from '../src/settings/settings.service';
 import { OutboxService } from '../src/whatsapp/outbox.service';
 import type { SessionManager } from '../src/whatsapp/session-manager.service';
@@ -79,8 +82,10 @@ run('Alur balas Fase 1 (Postgres)', () => {
   };
   const outbox = new OutboxService(db, sessions, events);
   const costs = new CostsService(db, settings, events, audit);
-  const agent = new AgentService(db, settings, sessions, outbox, costs, events, audit, llm);
-  const ingest = new IngestService(db, sessions, settings, events, agent);
+  const school = new SchoolService(db, new EncryptionService(), settings);
+  const actions = new ActionsService(db, settings, school, outbox, events, audit);
+  const agent = new AgentService(db, settings, sessions, outbox, costs, events, audit, new ToolsService(settings, school, actions, audit), llm);
+  const ingest = new IngestService(db, sessions, settings, events, agent, actions);
   const enqueued: number[] = [];
   jest.spyOn(agent, 'enqueue').mockImplementation((id: number) => void enqueued.push(id));
 

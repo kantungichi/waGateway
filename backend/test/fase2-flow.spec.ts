@@ -25,6 +25,9 @@ import { InboxController } from '../src/inbox/inbox.controller';
 import { MediaController } from '../src/inbox/media.controller';
 import { IngestService } from '../src/ingest/ingest.service';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ActionsService } from '../src/school/actions.service';
+import { SchoolService } from '../src/school/school.service';
+import { ToolsService } from '../src/school/tools.service';
 import { SettingsService } from '../src/settings/settings.service';
 import { isUserContent } from '../src/whatsapp/baileys.gateway';
 import { OutboxService } from '../src/whatsapp/outbox.service';
@@ -88,8 +91,10 @@ run('Fase 2 (Postgres + HTTP)', () => {
   };
   const outbox = new OutboxService(db, sessions, events);
   const costs = new CostsService(db, settings, events, audit);
-  const agent = new AgentService(db, settings, sessions, outbox, costs, events, audit, llm);
-  const ingest = new IngestService(db, sessions, settings, events, agent);
+  const school = new SchoolService(db, new EncryptionService(), settings);
+  const actions = new ActionsService(db, settings, school, outbox, events, audit);
+  const agent = new AgentService(db, settings, sessions, outbox, costs, events, audit, new ToolsService(settings, school, actions, audit), llm);
+  const ingest = new IngestService(db, sessions, settings, events, agent, actions);
   const queued = jest.spyOn(agent, 'enqueue').mockImplementation(() => undefined);
 
   let n = 0;

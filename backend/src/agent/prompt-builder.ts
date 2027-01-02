@@ -43,7 +43,8 @@ export interface MediaNotes {
 }
 
 /** Isi pesan untuk model, netral terhadap penyedia. `data` = base64. */
-export type ContentBlock = { type: 'text'; text: string } | { type: 'image'; mime: 'image/jpeg'; data: string } | { type: 'pdf'; data: string };
+export type ContentBlock = { type: 'text'; text: string } | { type: 'image'; mime: 'image/jpeg'; data: string } | { type: 'pdf'; data: string }
+  | { type: 'tool_result'; id: string; text: string; isError: boolean };
 
 export interface HistoryItem {
   senderType: SenderType;
@@ -62,6 +63,8 @@ export interface ChatTurn {
   role: 'user' | 'assistant';
   /** Teks biasa, atau blok bila ada gambar/PDF. */
   content: string | ContentBlock[];
+  /** Giliran model yang berisi panggilan tool, dalam format asli penyedia. */
+  raw?: unknown;
 }
 
 /** Gabungkan dua isi giliran; tetap teks biasa selama tidak ada lampiran. */

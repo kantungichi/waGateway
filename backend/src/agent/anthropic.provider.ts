@@ -9,11 +9,14 @@ export function toAnthropicMessages(turns: ChatTurn[]): Anthropic.MessageParam[]
   return turns.map((t) => ({
     role: t.role,
     content:
-      typeof t.content === 'string'
+      t.raw
+        ? (t.raw as Anthropic.ContentBlockParam[])
+        : typeof t.content === 'string'
         ? t.content
         : t.content.map((b): Anthropic.ContentBlockParam => {
             if (b.type === 'image') return { type: 'image', source: { type: 'base64', media_type: b.mime, data: b.data } };
             if (b.type === 'pdf') return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b.data } };
+            if (b.type === 'tool_result') return { type: 'tool_result', tool_use_id: b.id, content: b.text, is_error: b.isError };
             return { type: 'text', text: b.text };
           }),
   }));
@@ -46,6 +49,9 @@ export class AnthropicProvider implements LlmProvider {
       max_tokens: req.maxTokens,
       system: req.system,
       messages: toAnthropicMessages(req.messages),
+      ...(req.tools?.length
+        ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema })), ...(req.noMoreTools ? { tool_choice: { type: 'none' as const } } : {}) }
+        : {}),
       ...(req.effort ? { output_config: { effort: req.effort as 'low' | 'medium' | 'high' } } : {}),
     });
     // Penolakan model (refusal) dianggap tanpa jawaban: chat ditandai butuh manusia.
@@ -58,6 +64,9 @@ export class AnthropicProvider implements LlmProvider {
       text,
       model: res.model,
       stopReason: res.stop_reason ?? null,
+      // Hanya bila model selesai menulis panggilannya; `max_tokens` bisa memotong parameter.
+      toolCalls: res.stop_reason === 'tool_use' ? res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, input: b.input })) : [],
+      raw: res.content,
       usage: {
         inputTokens: res.usage.input_tokens,
         outputTokens: res.usage.output_tokens,

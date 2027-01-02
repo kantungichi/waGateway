@@ -99,6 +99,7 @@ export class PersonaController {
       personaName: reqString(b, 'name', { max: 100 }).trim(),
       persona: parseContent(b.content ?? {}),
       messages: parseTestMessages(b.messages),
+      toolSessionId: optString(b, 'toolSessionId', 50),
       file: file && { buffer: file.buffer, mime: file.mimetype, fileName: file.originalname },
     });
   }

@@ -11,6 +11,7 @@ import { SettingsService } from '../settings/settings.service';
 import { OutboxService } from '../whatsapp/outbox.service';
 import { SessionManager } from '../whatsapp/session-manager.service';
 import { resolveSources } from '../inbox/media-access';
+import { type Toolset, ToolsService } from '../school/tools.service';
 import { LLM_PROVIDER, type LlmProvider, type LlmResult } from './llm-provider';
 import { isReadableKind, type MediaLimits, type PreparedMedia, prepareMedia } from './media-input';
 import {
@@ -18,6 +19,7 @@ import {
   buildSystemPrompt,
   buildTurns,
   type ChatTurn,
+  type ContentBlock,
   estimateTokens,
   type HistoryItem,
   type MediaNotes,
@@ -35,7 +37,7 @@ export const TEST_SESSION_ID = 'ruang-uji';
 const SUMMARY_MAX_ROWS = 100;
 const SUMMARY_MAX_CHARS = 1500;
 
-type PendingMessage = { id: bigint; text: string | null; raw: unknown; media: { kind: string } | null };
+type PendingMessage = { id: bigint; text: string | null; raw: unknown; replyToWaId: string | null; media: { kind: string } | null };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const randBetween = (a: number, b: number) => a + Math.random() * Math.max(0, b - a);
@@ -58,6 +60,7 @@ export class AgentService implements OnModuleDestroy {
     private readonly costs: CostsService,
     private readonly events: EventsService,
     private readonly audit: AuditService,
+    private readonly tools: ToolsService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
   ) {
     this.queue = new ReplyQueue<number>({
@@ -222,7 +225,7 @@ export class AgentService implements OnModuleDestroy {
   }
 
   /** Satu panggilan model beserta pencatatan biaya. Error dicatat lalu dilempar lagi. */
-  private async callModel(o: { sessionId: string; chatId?: number; purpose: 'reply' | 'summary' | 'test'; system: string; messages: ChatTurn[] }) {
+  private async callModel(o: { sessionId: string; chatId?: number; purpose: 'reply' | 'summary' | 'test'; system: string; messages: ChatTurn[]; tools?: Toolset['defs']; noMoreTools?: boolean }) {
     const model = this.settings.str('llm.model');
     const base = { sessionId: o.sessionId, chatId: o.chatId, purpose: o.purpose };
     const t0 = Date.now();
@@ -232,6 +235,8 @@ export class AgentService implements OnModuleDestroy {
         model,
         system: o.system,
         messages: o.messages,
+        tools: o.tools,
+        noMoreTools: o.noMoreTools,
         maxTokens: this.settings.num('llm.max_tokens'),
         effort: this.settings.str('llm.effort') || undefined,
       });
@@ -253,8 +258,8 @@ export class AgentService implements OnModuleDestroy {
         cacheWriteTokens: result.usage.cacheWriteTokens,
         costUsd,
         latencyMs,
-        status: result.text ? 'ok' : 'error',
-        error: result.text ? null : `respons kosong (${result.stopReason})`,
+        status: result.text || result.toolCalls?.length ? 'ok' : 'error',
+        error: result.text || result.toolCalls?.length ? null : `respons kosong (${result.stopReason})`,
       },
     });
     return { result, logId: log.id, latencyMs, costUsd };
@@ -305,13 +310,16 @@ export class AgentService implements OnModuleDestroy {
     });
     historyRows.reverse();
 
+    const toolset = await this.tools.forChat(chat);
+
     // Gambar/PDF: pesan yang sedang dijawab, ditambah yang masih baru untuk pertanyaan lanjutan,
-    // termasuk kiriman admin dari web atau HP. Terbaru didahulukan.
+    // termasuk kiriman admin dari web atau HP, dan yang sedang dikutip. Terbaru didahulukan.
+    const quoted = new Set(pending.map((m) => m.replyToWaId).filter((x): x is string => !!x));
     const pendingIds = new Set(pending.map((m) => m.id));
     const followupSince = Date.now() - this.settings.num('media.followup_min') * 60_000;
     const chosen = historyRows
       .filter((m) => m.media && isReadableKind(m.media.kind))
-      .filter((m) => pendingIds.has(m.id) || m.waTimestamp.getTime() >= followupSince)
+      .filter((m) => pendingIds.has(m.id) || quoted.has(m.waMessageId) || m.waTimestamp.getTime() >= followupSince)
       .reverse()
       .slice(0, this.settings.num('media.max_per_call'));
     const limits = this.mediaLimits();
@@ -334,6 +342,12 @@ export class AgentService implements OnModuleDestroy {
     }
 
     const senderNames = isGroup ? await this.groupSenderNames(chat.sessionId, historyRows) : new Map<string, string>();
+    // Nomor lampiran hanya diberikan bila model boleh mengusulkan pencatatan bukti.
+    const attachments = new Map<string, bigint>();
+    const attachmentRef = (mediaId: bigint) => {
+      attachments.set(String(mediaId), mediaId);
+      return this.settings.str('prompt.attachment_ref').replaceAll('{id}', String(mediaId));
+    };
     const items: HistoryItem[] = historyRows.map((m) => {
       const p = prepared.get(m.id);
       const issue = issueOf(m.id);
@@ -343,14 +357,14 @@ export class AgentService implements OnModuleDestroy {
         text: m.text,
         mediaKind: m.media?.kind,
         fileName: m.media?.fileName,
-        mediaNote: issue ? notes[issue] : readable && !p ? notes.not_included : null,
+        mediaNote: issue ? notes[issue] : readable && !p ? notes.not_included : p && toolset?.canWrite ? attachmentRef(m.media!.id) : null,
         attachment: p && 'block' in p ? p.block : null,
         senderLabel: m.participantAlt ? (senderNames.get(m.participantAlt) ?? m.participantAlt.split('@')[0]) : null,
       };
     });
 
     const system = buildSystemPrompt({
-      baseRules: this.baseRules(),
+      baseRules: this.baseRules(toolset),
       personaName: persona.name,
       persona: persona.content as PersonaContent,
       labels,
@@ -364,7 +378,7 @@ export class AgentService implements OnModuleDestroy {
     await this.startReply(chat, pending);
     let call;
     try {
-      call = await this.callModel({ sessionId: chat.sessionId, chatId, purpose: 'reply', system, messages: turns });
+      call = await this.converse({ sessionId: chat.sessionId, chatId, system, messages: turns }, toolset, attachments);
     } catch (e) {
       await this.sessions.gateway.setTyping(chat.sessionId, chat.remoteJid, false).catch(() => undefined);
       // Tanpa balasan pengganti; chat ditandai butuh manusia (PRD § Kinerja).
@@ -372,12 +386,15 @@ export class AgentService implements OnModuleDestroy {
       this.events.emit({ type: 'alert', level: 'error', code: 'llm.error', sessionId: chat.sessionId, detail: { chatId, error: (e as Error).message } });
       return;
     }
-    if (!call.result.text) {
+    if (!call.text && !call.proposals.length) {
       await this.sessions.gateway.setTyping(chat.sessionId, chat.remoteJid, false).catch(() => undefined);
       await this.flagNeedsHuman(chatId, chat.sessionId, 'llm_empty');
       return;
     }
-    const { text, handoff } = this.readHandoff(call.result.text);
+    const answer = toolset?.canWrite ? { text: call.text, handoff: false } : this.readHandoff(call.text);
+    const handoff = answer.handoff;
+    // Ringkasan dan kode persetujuan selalu dari sistem, bukan tulisan model.
+    const text = [answer.text, ...call.proposals].filter(Boolean).join('\n\n');
     if (!text) {
       // Model hanya menulis penanda: tetap serahkan ke admin.
       await this.sessions.gateway.setTyping(chat.sessionId, chat.remoteJid, false).catch(() => undefined);
@@ -394,9 +411,43 @@ export class AgentService implements OnModuleDestroy {
     }
   }
 
-  /** Aturan dasar, ditambah aturan bukti pembayaran bila `handoff.enabled`. */
-  private baseRules() {
-    const base = this.settings.str('persona.base_rules').trim();
+  /**
+   * Panggil model dan jalankan tool sampai ada jawaban (FR-K9: jumlah panggilan dibatasi).
+   * Bila satu giliran hanya berisi usulan yang berhasil, model tidak dipanggil lagi.
+   */
+  private async converse(
+    o: { sessionId: string; chatId: number; system: string; messages: ChatTurn[] },
+    toolset: Toolset | null,
+    attachments: ReadonlyMap<string, bigint>,
+  ) {
+    const messages = [...o.messages];
+    const proposals: string[] = [];
+    let left = toolset ? this.settings.num('tools.max_calls') : 0;
+    for (;;) {
+      const { result, logId } = await this.callModel({ ...o, messages, purpose: 'reply', tools: toolset?.defs, noMoreTools: left <= 0 });
+      const calls = toolset && left > 0 ? (result.toolCalls ?? []) : [];
+      if (!toolset || !calls.length) return { text: result.text, logId, proposals };
+      const results: ContentBlock[] = [];
+      let onlyProposals = true;
+      for (const c of calls) {
+        const out = left-- > 0 ? await this.tools.run(toolset, c, attachments) : { content: 'Batas panggilan tool tercapai', isError: true };
+        if ('proposal' in out && out.proposal) proposals.push(out.proposal);
+        else onlyProposals = false;
+        results.push({ type: 'tool_result', id: c.id, text: out.content, isError: out.isError });
+      }
+      if (onlyProposals) return { text: '', logId, proposals };
+      messages.push({ role: 'assistant', content: result.text, raw: result.raw }, { role: 'user', content: results });
+    }
+  }
+
+  /**
+   * Aturan dasar, ditambah aturan tool, atau aturan bukti pembayaran bila `handoff.enabled`.
+   * Kontak yang boleh mencatat memakai alur persetujuan, jadi tidak diserahkan ke admin.
+   */
+  private baseRules(toolset: Toolset | null = null) {
+    const rules = this.settings.str('persona.base_rules').trim();
+    const base = toolset ? `${rules}\n\n${toolset.prompt}` : rules;
+    if (toolset?.canWrite) return base;
     if (!this.settings.bool('handoff.enabled')) return base;
     return `${base}\n${this.settings.str('prompt.handoff').replaceAll('{marker}', this.settings.str('handoff.marker')).trim()}`;
   }
@@ -470,6 +521,8 @@ export class AgentService implements OnModuleDestroy {
     persona: PersonaContent;
     messages: { role: 'user' | 'assistant'; text: string }[];
     file?: { buffer: Buffer; mime: string; fileName: string };
+    /** Sesi yang koneksinya dipakai untuk menawarkan tool; tool tidak dijalankan. */
+    toolSessionId?: string;
   }) {
     if (await this.costs.isBudgetExceeded()) throw new BadRequestException('Anggaran sudah habis; ruang uji juga memakai anggaran');
     const labels = this.settings.get<PromptLabels>('prompt.labels');
@@ -491,25 +544,29 @@ export class AgentService implements OnModuleDestroy {
       else if (p) last.attachment = p.block;
     }
 
-    const system = buildSystemPrompt({ baseRules: this.baseRules(), personaName: o.personaName, persona: o.persona, labels });
+    const toolset = o.toolSessionId ? await this.tools.forTest(o.toolSessionId) : null;
+    if (o.toolSessionId && !toolset) throw new BadRequestException('Sesi ini belum punya koneksi aplikasi sekolah yang aktif');
+    if (toolset && items[items.length - 1].attachment) items[items.length - 1].mediaNote = this.settings.str('prompt.attachment_ref').replaceAll('{id}', '1');
+
+    const system = buildSystemPrompt({ baseRules: this.baseRules(toolset), personaName: o.personaName, persona: o.persona, labels });
     const messages = buildTurns(items, { labels, signature, isGroup: false });
     if (!messages.length) throw new BadRequestException('Pesan uji kosong');
     let call;
     try {
-      call = await this.callModel({ sessionId: TEST_SESSION_ID, purpose: 'test', system, messages });
+      call = await this.callModel({ sessionId: TEST_SESSION_ID, purpose: 'test', system, messages, tools: toolset?.defs });
     } catch (e) {
       throw new BadRequestException(`Model gagal: ${(e as Error).message}`);
     }
-    if (!call.result.text) throw new BadRequestException(`Model tidak memberi jawaban (${call.result.stopReason ?? '-'})`);
+    const tools = (call.result.toolCalls ?? []).map((t) => `${t.name}(${JSON.stringify(t.input)})`);
+    if (!call.result.text && !tools.length) throw new BadRequestException(`Model tidak memberi jawaban (${call.result.stopReason ?? '-'})`);
     return {
-      text: sign(this.readHandoff(call.result.text).text),
+      text: call.result.text ? sign(this.readHandoff(call.result.text).text) : '',
       model: call.result.model,
       inputTokens: call.result.usage.inputTokens,
       outputTokens: call.result.usage.outputTokens,
       costUsd: call.costUsd,
       latencyMs: call.latencyMs,
-      // Tool sekolah baru ada di Fase 3.
-      tools: [] as string[],
+      tools,
     };
   }
 }

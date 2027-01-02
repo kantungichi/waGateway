@@ -119,3 +119,18 @@ export function searchSnippet(text: string | null | undefined, q: string, around
   if (at <= around) return text.slice(0, around * 3);
   return `…${text.slice(at - around, at + around * 2)}`;
 }
+
+const ACTION_STATUS: Record<string, { label: string; cls: string }> = {
+  pending: { label: 'Menunggu', cls: 'st-wait' },
+  executing: { label: 'Diproses', cls: 'st-wait' },
+  done: { label: 'Tercatat', cls: 'st-ok' },
+  rejected: { label: 'Ditolak', cls: '' },
+  expired: { label: 'Kedaluwarsa', cls: '' },
+  failed: { label: 'Gagal', cls: 'st-bad' },
+  unknown: { label: 'Belum pasti', cls: 'st-bad' },
+};
+
+/** Status aksi tulis ke aplikasi sekolah (tabel `pending_action`). */
+export function actionStatus(status: string): { label: string; cls: string } {
+  return ACTION_STATUS[status] ?? { label: status, cls: '' };
+}

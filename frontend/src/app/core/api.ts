@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type {
+  ActionLog,
   ActiveHours,
   Chat,
   ChatFilter,
@@ -11,9 +12,13 @@ import type {
   GroupInfo,
   HealthDetail,
   Message,
+  PaymentEdit,
+  PendingAction,
   Persona,
   PersonaContent,
   PersonaVersion,
+  SchoolConnection,
+  SchoolTest,
   SearchHit,
   Setting,
   TestResult,
@@ -102,7 +107,7 @@ export class Api {
   ruleContacts = (sessionId?: string) => this.get<Contact[]>('/rules/contacts', { sessionId });
   addRuleContact = (body: { sessionId: string; phone: string; name?: string; allowlisted?: boolean; blocked?: boolean; trusted?: boolean }) =>
     this.post<Contact>('/rules/contacts', body);
-  updateRuleContact = (id: number, body: Partial<Pick<Contact, 'allowlisted' | 'blocked' | 'trusted' | 'name'>>) =>
+  updateRuleContact = (id: number, body: Partial<Pick<Contact, 'allowlisted' | 'blocked' | 'trusted' | 'name' | 'accessLevel'>>) =>
     this.patch<Contact>(`/rules/contacts/${id}`, body);
   clearRuleContact = (id: number) => this.delete<Contact>(`/rules/contacts/${id}`);
   ruleGroups = (sessionId?: string) => this.get<Chat[]>('/rules/groups', { sessionId });
@@ -117,12 +122,26 @@ export class Api {
   deletePersona = (id: number) => this.delete<{ ok: true }>(`/personas/${id}`);
   personaVersions = (id: number) => this.get<PersonaVersion[]>(`/personas/${id}/versions`);
   restorePersona = (id: number, version: number) => this.post<Persona>(`/personas/${id}/restore`, { version });
-  testPersona = (payload: { name: string; content: PersonaContent; messages: { role: 'user' | 'assistant'; text: string }[] }, file?: File | null) => {
+  testPersona = (payload: { name: string; content: PersonaContent; messages: { role: 'user' | 'assistant'; text: string }[]; toolSessionId?: string }, file?: File | null) => {
     const f = new FormData();
     f.append('payload', JSON.stringify(payload));
     if (file) f.append('file', file, file.name);
     return this.post<TestResult>('/personas/test', f);
   };
+
+  // Aplikasi sekolah dan persetujuan
+  schools = () => this.get<SchoolConnection[]>('/school-connections');
+  createSchool = (body: { name: string; baseUrl: string; username: string; password: string; sessionId?: string; guide?: string }) => this.post<SchoolConnection>('/school-connections', body);
+  updateSchool = (id: number, body: Partial<Pick<SchoolConnection, 'name' | 'baseUrl' | 'username' | 'guide' | 'enabled'>> & { password?: string; sessionId?: string | null }) =>
+    this.patch<SchoolConnection>(`/school-connections/${id}`, body);
+  deleteSchool = (id: number) => this.delete<{ ok: true }>(`/school-connections/${id}`);
+  testSchool = (id: number) => this.post<SchoolTest>(`/school-connections/${id}/test`);
+  actions = (openOnly = false) => this.get<PendingAction[]>('/actions', { open: openOnly ? 1 : undefined });
+  actionLog = () => this.get<ActionLog[]>('/actions/log');
+  editAction = (id: number, body: PaymentEdit) => this.patch<PendingAction>(`/actions/${id}`, body);
+  approveAction = (id: number, code: string) => this.post<PendingAction>(`/actions/${id}/approve`, { code });
+  rejectAction = (id: number) => this.post<PendingAction>(`/actions/${id}/reject`);
+  recheckAction = (id: number) => this.post<PendingAction>(`/actions/${id}/recheck`);
 
   // Pengaturan, biaya, kesehatan
   settings = () => this.get<Setting[]>('/settings');

@@ -5,7 +5,7 @@ Status: kode selesai dan teruji otomatis (26 Des 2026). Kriteria "foto dan PDF d
 ## Yang dibuat
 - **Gambar (FR-G1, G5):** HD diutamakan, turun ke SD bila HD rusak. Diluruskan, diperkecil ke `media.image_max_px` (1568), lalu JPEG. Format dilihat dari isi file; SVG ditolak.
 - **PDF (FR-G2):** dikirim utuh bila di bawah `media.pdf_max_pages` dan `media.pdf_max_mb`. Bila hanya berisi dokumen terlalu besar, dibalas `text.document_too_large` tanpa memanggil model. Bila ada teks, model tetap menjawab dan diberi tahu dokumennya tidak terbaca. PDF terkunci dan jenis lain (Word, Excel) hanya diberi keterangan.
-- **Pertanyaan lanjutan:** gambar/PDF dikirim lagi selama `media.followup_min` (30 menit), maksimal `media.max_per_call` per panggilan. Ini menambah biaya; isi 0 untuk mematikan.
+- **Pertanyaan lanjutan:** gambar/PDF dikirim lagi selama `media.followup_min` (30 menit), maksimal `media.max_per_call` per panggilan. Ini menambah biaya; isi 0 untuk mematikan. Sejak Fase 3, lampiran yang dikutip selalu ikut, berapa pun umurnya.
 - **Kiriman admin:** gambar/PDF dari web atau HP bot ikut dibaca AI selama `media.followup_min`, dengan label `prompt.staff_attachment`. Excel dan Word tetap tidak terbaca.
 - **Grup:** membalas (reply) pesan AI sama dengan mention; membalas pesan orang lain tetap diam.
 - **Voice note dan video (FR-G3):** `media.voice_video_mode` = `message` atau `silent`; tanpa memanggil model.

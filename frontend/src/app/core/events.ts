@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import type { AppEvent } from './types';
 
-const TYPES: AppEvent['type'][] = ['message.new', 'message.ack', 'chat.updated', 'session.status', 'session.qr', 'session.pairing_code', 'alert'];
+const TYPES: AppEvent['type'][] = ['message.new', 'message.ack', 'message.reaction', 'chat.updated', 'session.status', 'session.qr', 'session.pairing_code', 'action.updated', 'alert'];
 
 /** Event real-time dari `/api/events` (SSE, FR-C4). Satu koneksi untuk seluruh dashboard. */
 @Injectable({ providedIn: 'root' })

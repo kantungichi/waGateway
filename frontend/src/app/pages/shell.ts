@@ -9,6 +9,8 @@ const ALERT_TEXT: Record<string, string> = {
   'session.logged_out': 'Sesi WhatsApp logout; tautkan ulang di halaman Sesi.',
   'session.failed': 'Sesi WhatsApp gagal tersambung.',
   'llm.error': 'Panggilan model gagal.',
+  'action.failed': 'Pencatatan ke aplikasi sekolah gagal; lihat halaman Persetujuan.',
+  'action.unknown': 'Hasil pencatatan belum pasti; periksa di halaman Persetujuan.',
 };
 
 /** Kerangka dashboard: navigasi, status SSE, spanduk peringatan (FR-A4). */
@@ -26,9 +28,11 @@ const ALERT_TEXT: Record<string, string> = {
         <div class="links" (click)="menuOpen.set(false)">
           <a routerLink="/beranda" routerLinkActive="active">Beranda</a>
           <a routerLink="/inbox" routerLinkActive="active">Inbox</a>
+          <a routerLink="/persetujuan" routerLinkActive="active">Persetujuan</a>
           <a routerLink="/sesi" routerLinkActive="active">Sesi WhatsApp</a>
           <a routerLink="/aturan" routerLinkActive="active">Aturan Balas</a>
           <a routerLink="/persona" routerLinkActive="active">Persona</a>
+          <a routerLink="/sekolah" routerLinkActive="active">Koneksi Sekolah</a>
           <a routerLink="/pengaturan" routerLinkActive="active">Pengaturan</a>
           <span class="spacer"></span>
           <span class="muted small">{{ auth.user()?.email }}</span>

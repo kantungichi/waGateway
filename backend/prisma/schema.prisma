@@ -1,5 +1,4 @@
-// Skema Fase 1 dan 2 (PRD § Model Data). Tabel Fase 3/4 (school_connection,
-// pending_action, backup_run) menyusul di fasenya.
+// Skema Fase 1 sampai 3 (PRD § Model Data). Tabel Fase 4 (backup_run) menyusul di fasenya.
 
 generator client {
   provider = "prisma-client-js"
@@ -74,9 +73,11 @@ model WaSession {
   personaId          Int?      @map("persona_id")
   /// `{ "mode": "24h" }` atau `{ "mode": "range", "start": "07:00", "end": "21:00" }`; null = pakai setting global.
   activeHours        Json?     @map("active_hours")
-  schoolConnectionId Int?      @map("school_connection_id")
+  /// Unik: satu koneksi sekolah hanya milik satu sesi, jadi data SMA dan SMP tidak bisa tertukar (FR-A7).
+  schoolConnectionId Int?      @unique @map("school_connection_id")
   createdAt          DateTime  @default(now()) @map("created_at")
   persona            Persona?  @relation(fields: [personaId], references: [id])
+  schoolConnection   SchoolConnection? @relation(fields: [schoolConnectionId], references: [id], onDelete: SetNull)
   contacts           Contact[]
   chats              Chat[]
 
@@ -93,7 +94,7 @@ model Contact {
   pushName    String?  @map("push_name")
   role        String?
   notes       String?
-  /// none | read | read_write (Fase 3)
+  /// none | read | read_write; read_write hanya untuk nomor tepercaya
   accessLevel String   @default("none") @map("access_level")
   trusted     Boolean  @default(false)
   allowlisted Boolean  @default(false)
@@ -142,6 +143,7 @@ model Chat {
   contact         Contact?  @relation(fields: [contactId], references: [id])
   persona         Persona?  @relation(fields: [personaId], references: [id], onDelete: SetNull)
   messages        Message[]
+  actions         PendingAction[]
 
   @@unique([sessionId, remoteJid])
   @@index([sessionId, lastMessageAt])
@@ -260,6 +262,63 @@ model PersonaVersion {
 
   @@unique([personaId, version])
   @@map("persona_version")
+}
+
+// ---------- Aplikasi sekolah (Fase 3) ----------
+
+/// Koneksi ke satu deployment aplikasi sekolah (FR-K1). Kredensial dan token terenkripsi.
+model SchoolConnection {
+  id             Int       @id @default(autoincrement())
+  name           String    @unique
+  baseUrl        String    @map("base_url")
+  usernameEnc    String    @map("username_enc")
+  passwordEnc    String    @map("password_enc")
+  tokenEnc       String?   @map("token_enc")
+  tokenExpiresAt DateTime? @map("token_expires_at")
+  /// Panduan untuk agent (FR-K11).
+  guide          String    @default("")
+  enabled        Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  session        WaSession?
+  actions        PendingAction[]
+
+  @@map("school_connection")
+}
+
+/// Antrian aksi tulis (FR-K6). Tidak ada yang dikirim ke aplikasi sekolah sebelum disetujui.
+model PendingAction {
+  id           Int       @id @default(autoincrement())
+  /// Penanda unik yang ikut ditulis di catatan transaksi, untuk mencari hasilnya bila jawaban server hilang.
+  ref          String    @unique
+  sessionId    String    @map("session_id")
+  chatId       Int       @map("chat_id")
+  connectionId Int?      @map("connection_id")
+  tool         String
+  params       Json
+  summary      String
+  code         String
+  mediaId      BigInt?   @map("media_id")
+  /// Hash SD dan HD bukti saat diusulkan.
+  mediaSha256  String[]  @map("media_sha256")
+  /// pending | executing | done | rejected | expired | failed | unknown
+  status       String    @default("pending")
+  /// admin:<id> | contact:<id>
+  approver     String?
+  /// wa | web
+  channel      String?
+  result       Json?
+  error        String?
+  expiresAt    DateTime  @map("expires_at")
+  decidedAt    DateTime? @map("decided_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  chat         Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  connection   SchoolConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([sessionId, code])
+  @@map("pending_action")
 }
 
 // ---------- Pengaturan, biaya, audit ----------

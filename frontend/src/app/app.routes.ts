@@ -14,6 +14,8 @@ export const routes: Routes = [
       { path: 'inbox/:chatId', title: 'Inbox', loadComponent: () => import('./pages/inbox').then((m) => m.InboxPage) },
       { path: 'sesi', title: 'Sesi WhatsApp', loadComponent: () => import('./pages/sessions').then((m) => m.SessionsPage) },
       { path: 'aturan', title: 'Aturan Balas', loadComponent: () => import('./pages/rules').then((m) => m.RulesPage) },
+      { path: 'persetujuan', title: 'Persetujuan', loadComponent: () => import('./pages/actions').then((m) => m.ActionsPage) },
+      { path: 'sekolah', title: 'Koneksi Sekolah', loadComponent: () => import('./pages/school').then((m) => m.SchoolPage) },
       { path: 'persona', title: 'Persona', loadComponent: () => import('./pages/persona').then((m) => m.PersonaPage) },
       { path: 'pengaturan', title: 'Pengaturan', loadComponent: () => import('./pages/settings').then((m) => m.SettingsPage) },
     ],

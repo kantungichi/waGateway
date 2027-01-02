@@ -2,6 +2,9 @@
 
 export type SenderType = 'contact' | 'ai' | 'human_web' | 'human_phone';
 
+/** FR-B8: akses tool aplikasi sekolah per kontak. */
+export type AccessLevel = 'none' | 'read' | 'read_write';
+
 export interface Contact {
   id: number;
   sessionId: string;
@@ -11,7 +14,7 @@ export interface Contact {
   pushName: string | null;
   role: string | null;
   notes: string | null;
-  accessLevel: string;
+  accessLevel: AccessLevel;
   trusted: boolean;
   allowlisted: boolean;
   blocked: boolean;
@@ -210,4 +213,56 @@ export type AppEvent =
   | { type: 'session.status'; sessionId: string; status: string; detail?: string }
   | { type: 'session.qr'; sessionId: string; qr: string }
   | { type: 'session.pairing_code'; sessionId: string; code: string }
+  | { type: 'action.updated'; actionId: number; sessionId: string; status: string }
   | { type: 'alert'; level: 'warning' | 'error'; code: string; sessionId?: string; detail?: unknown };
+
+export interface SchoolConnection {
+  id: number;
+  name: string;
+  baseUrl: string;
+  username: string;
+  guide: string;
+  enabled: boolean;
+  session: { id: string; name: string } | null;
+}
+
+export type SchoolTest =
+  | { ok: true; school: string | null; user: string | null; canRead: boolean; canWrite: boolean; tooBroad: boolean }
+  | { ok: false; error: string };
+
+/** Aksi tulis yang menunggu atau sudah diputuskan (FR-K6). */
+export interface PendingAction {
+  id: number;
+  sessionId: string;
+  chatId: number;
+  tool: string;
+  params: { nominal: number; tanggal: string; namaPenyetor?: string; bankPengirim?: string; nomorRekening?: string; nomorReferensi?: string };
+  summary: string;
+  code: string;
+  mediaId: string | null;
+  status: string;
+  approver: string | null;
+  channel: 'wa' | 'web' | null;
+  error: string | null;
+  expiresAt: string;
+  decidedAt: string | null;
+  createdAt: string;
+  chat: Pick<Chat, 'type' | 'title' | 'remoteJid' | 'contact'>;
+}
+
+export interface PaymentEdit {
+  nominal: number;
+  tanggal: string;
+  nama_penyetor: string;
+  bank_pengirim: string;
+  nomor_rekening: string;
+  nomor_referensi: string;
+}
+
+export interface ActionLog {
+  id: string;
+  actor: string;
+  action: string;
+  detail: unknown;
+  createdAt: string;
+}

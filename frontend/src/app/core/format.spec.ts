@@ -1,4 +1,4 @@
-import { fileSize, mediaUrl, reactionSummary, searchSnippet,  ackMark, chatTitle, messagePreview, needsHumanText, pauseLabel, pauseState, phoneFromJid, senderBadge, timeLabel } from './format';
+import { actionStatus, fileSize, mediaUrl, reactionSummary, searchSnippet, ackMark, chatTitle, messagePreview, needsHumanText, pauseLabel, pauseState, phoneFromJid, senderBadge, timeLabel } from './format';
 
 describe('senderBadge', () => {
   it('membedakan keempat jenis pengirim', () => {
@@ -100,5 +100,13 @@ describe('media dan pencarian (Fase 2)', () => {
     expect(s.startsWith('…')).toBe(true);
     expect(s).toContain('Jadwal Ujian');
     expect(searchSnippet('pendek jadwal', 'jadwal')).toBe('pendek jadwal');
+  });
+});
+
+describe('actionStatus', () => {
+  it('hasil yang belum pasti tidak tampil sebagai tercatat', () => {
+    expect(actionStatus('done')).toEqual({ label: 'Tercatat', cls: 'st-ok' });
+    expect(actionStatus('unknown')).toEqual({ label: 'Belum pasti', cls: 'st-bad' });
+    expect(actionStatus('baru').label).toBe('baru');
   });
 });

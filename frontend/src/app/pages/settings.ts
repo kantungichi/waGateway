@@ -37,6 +37,14 @@ import { SettingsForm } from '../shared/settings-form';
         <app-settings-form [keys]="['prompt.labels', 'prompt.media_notes', 'prompt.staff_attachment', 'prompt.summary', 'prompt.handoff']" />
       </section>
       <section class="card">
+        <h3>Tool aplikasi sekolah</h3>
+        <app-settings-form [groups]="['tools']" />
+      </section>
+      <section class="card">
+        <h3>Persetujuan aksi</h3>
+        <app-settings-form [groups]="['approval']" />
+      </section>
+      <section class="card">
         <h3>Login dan sistem</h3>
         <app-settings-form [groups]="['auth', 'system']" />
       </section>

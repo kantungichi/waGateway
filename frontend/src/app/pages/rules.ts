@@ -28,6 +28,7 @@ import { SettingsForm } from '../shared/settings-form';
       <section class="card">
         <h3>Daftar izin kontak</h3>
         <p class="small muted">Chat pribadi dari nomor ini dibalas AI tanpa perlu mention. Ketik 08xx atau 628xx.</p>
+        <p class="small muted">"Data sekolah" membuka data siswa dan keuangan untuk nomor itu. "Usul catat" hanya untuk nomor tepercaya dan tetap menunggu persetujuan.</p>
         <form class="row wrap gap" (ngSubmit)="addContact()">
           <input name="phone" placeholder="08xxxxxxxxxx" [(ngModel)]="newPhone" required />
           <input name="name" placeholder="Nama (opsional)" [(ngModel)]="newName" />
@@ -36,7 +37,7 @@ import { SettingsForm } from '../shared/settings-form';
         </form>
         <table class="table">
           <thead>
-            <tr><th>Nomor</th><th>Nama</th><th>Izin</th><th>Tepercaya</th><th>Blokir</th><th></th></tr>
+            <tr><th>Nomor</th><th>Nama</th><th>Izin</th><th>Tepercaya</th><th>Data sekolah</th><th>Blokir</th><th></th></tr>
           </thead>
           <tbody>
             @for (c of contacts(); track c.id) {
@@ -45,11 +46,18 @@ import { SettingsForm } from '../shared/settings-form';
                 <td>{{ c.name || c.pushName || '-' }}</td>
                 <td><input type="checkbox" [checked]="c.allowlisted" (change)="patchContact(c, { allowlisted: $any($event.target).checked })" /></td>
                 <td><input type="checkbox" [checked]="c.trusted" (change)="patchContact(c, { trusted: $any($event.target).checked })" /></td>
+                <td>
+                  <select aria-label="Akses data sekolah" [ngModel]="c.accessLevel" (ngModelChange)="patchContact(c, { accessLevel: $event })">
+                    <option value="none">Tidak ada</option>
+                    <option value="read">Baca</option>
+                    <option value="read_write" [disabled]="!c.trusted">Baca dan usul catat</option>
+                  </select>
+                </td>
                 <td><input type="checkbox" [checked]="c.blocked" (change)="patchContact(c, { blocked: $any($event.target).checked })" /></td>
                 <td><button type="button" class="link danger" (click)="removeContact(c)">Hapus</button></td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="muted">Belum ada nomor.</td></tr>
+              <tr><td colspan="7" class="muted">Belum ada nomor.</td></tr>
             }
           </tbody>
         </table>
@@ -218,7 +226,7 @@ export class RulesPage implements OnInit {
     });
   }
 
-  patchContact(c: Contact, body: Partial<Pick<Contact, 'allowlisted' | 'blocked' | 'trusted'>>) {
+  patchContact(c: Contact, body: Partial<Pick<Contact, 'allowlisted' | 'blocked' | 'trusted' | 'accessLevel'>>) {
     if (body.blocked && !confirm('Blokir nomor ini? AI tidak akan membalasnya walaupun ada di daftar izin.')) {
       void this.loadContacts();
       return;

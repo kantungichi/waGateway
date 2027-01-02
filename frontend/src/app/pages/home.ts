@@ -3,9 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Api, errorText } from '../core/api';
 import { Events } from '../core/events';
-import { chatTitle, needsHumanText, phoneFromJid, timeLabel, usd } from '../core/format';
+import { actionStatus, chatTitle, needsHumanText, phoneFromJid, timeLabel, usd } from '../core/format';
 import { sessionStatus } from '../core/status';
-import type { ChatListItem, CostSummary, HealthDetail } from '../core/types';
+import type { ChatListItem, CostSummary, HealthDetail, PendingAction } from '../core/types';
 
 /** Beranda (PRD § Desain Antarmuka, FR-I2, FR-I4): status sesi, biaya, chat butuh manusia, kesehatan. */
 @Component({
@@ -70,6 +70,20 @@ import type { ChatListItem, CostSummary, HealthDetail } from '../core/types';
       </section>
 
       <section class="card">
+        <h3>Persetujuan menunggu</h3>
+        <ul class="plain">
+          @for (a of actions(); track a.id) {
+            <li>
+              <a routerLink="/persetujuan">{{ title(a.chat) }}</a>
+              <span class="small muted"> · {{ act(a.status).label }} · {{ time(a.createdAt) }}</span>
+            </li>
+          } @empty {
+            <li class="muted">Tidak ada.</li>
+          }
+        </ul>
+      </section>
+
+      <section class="card">
         <h3>Butuh manusia</h3>
         <ul class="plain">
           @for (c of needsHuman(); track c.id) {
@@ -93,6 +107,7 @@ export class HomePage implements OnInit {
   readonly health = signal<HealthDetail | null>(null);
   readonly costs = signal<CostSummary | null>(null);
   readonly chats = signal<ChatListItem[]>([]);
+  readonly actions = signal<PendingAction[]>([]);
   readonly error = signal('');
   readonly needsHuman = computed(() => this.chats().filter((c) => c.needsHuman));
   readonly topChats = computed(() => [...(this.costs()?.perChat.month ?? [])].sort((a, b) => b.usd - a.usd).slice(0, 5));
@@ -103,10 +118,11 @@ export class HomePage implements OnInit {
   readonly title = chatTitle;
   readonly time = timeLabel;
   readonly reason = needsHumanText;
+  readonly act = actionStatus;
 
   async ngOnInit() {
     this.events.stream.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
-      if (e.type === 'session.status' || e.type === 'chat.updated' || e.type === 'alert') void this.load();
+      if (e.type === 'session.status' || e.type === 'chat.updated' || e.type === 'action.updated' || e.type === 'alert') void this.load();
     });
     this.events.resync.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.load());
     await this.load();
@@ -114,10 +130,11 @@ export class HomePage implements OnInit {
 
   private async load() {
     try {
-      const [h, c, chats] = await Promise.all([this.api.health(), this.api.costs(), this.api.chats({ limit: 200 })]);
+      const [h, c, chats, actions] = await Promise.all([this.api.health(), this.api.costs(), this.api.chats({ limit: 200 }), this.api.actions(true)]);
       this.health.set(h);
       this.costs.set(c);
       this.chats.set(chats);
+      this.actions.set(actions);
     } catch (e) {
       this.error.set(errorText(e));
     }

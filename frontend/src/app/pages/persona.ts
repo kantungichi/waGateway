@@ -2,7 +2,7 @@ import { Component, computed, inject, type OnInit, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { Api, errorText } from '../core/api';
 import { timeLabel, usd } from '../core/format';
-import type { Persona, PersonaContent, PersonaVersion } from '../core/types';
+import type { Persona, PersonaContent, PersonaVersion, SchoolConnection } from '../core/types';
 import { SettingsForm } from '../shared/settings-form';
 
 const FIELDS: (keyof PersonaContent)[] = ['role', 'language', 'style', 'length', 'greeting', 'dos', 'donts', 'escalation', 'instructions'];
@@ -57,6 +57,16 @@ const LONG: (keyof PersonaContent)[] = ['style', 'dos', 'donts', 'escalation', '
       <section class="card">
         <h3>Ruang uji</h3>
         <p class="small muted">Memakai isi formulir saat ini, juga yang belum disimpan. Tidak ada yang dikirim ke WhatsApp, tetapi biaya model tetap dihitung.</p>
+        @if (schools().length) {
+          <label>Tool aplikasi sekolah (hanya ditawarkan, tidak dijalankan)
+            <select [(ngModel)]="toolSessionId" [ngModelOptions]="{ standalone: true }">
+              <option value="">Tanpa tool</option>
+              @for (c of schools(); track c.id) {
+                <option [value]="c.session!.id">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+        }
         <div class="test-chat">
           @for (t of test(); track $index) {
             <div class="bubble-row" [class.out]="t.role === 'assistant'">
@@ -135,12 +145,14 @@ export class PersonaPage implements OnInit {
   readonly isErr = signal(false);
   readonly versions = signal<PersonaVersion[]>([]);
   readonly test = signal<{ role: 'user' | 'assistant'; text: string; info?: string }[]>([]);
+  readonly schools = signal<SchoolConnection[]>([]);
   readonly testing = signal(false);
   readonly testErr = signal('');
   readonly testFile = signal<File | null>(null);
   readonly canDelete = computed(() => this.personas().some((p) => p.id === this.selectedId() && !p.isDefault));
   readonly time = timeLabel;
   testText = '';
+  toolSessionId = '';
   name = '';
   content: PersonaContent = {};
 
@@ -149,6 +161,7 @@ export class PersonaPage implements OnInit {
     const l = settings.find((s) => s.key === 'prompt.labels')?.value;
     if (l && typeof l === 'object') this.labels.set(l as Record<string, string>);
     this.personas.set(list);
+    void this.api.schools().then((l) => this.schools.set(l.filter((c) => c.enabled && c.session)), () => undefined);
     const first = list.find((p) => p.isDefault) ?? list[0];
     if (first) this.select(first.id);
   }
@@ -218,7 +231,7 @@ export class PersonaPage implements OnInit {
     this.testErr.set('');
     const messages = [...this.test().map(({ role, text: t }) => ({ role, text: t })), { role: 'user' as const, text }].slice(-39);
     try {
-      const r = await this.api.testPersona({ name: this.name.trim(), content: this.content, messages }, file);
+      const r = await this.api.testPersona({ name: this.name.trim(), content: this.content, messages, toolSessionId: this.toolSessionId || undefined }, file);
       const tools = r.tools.length ? ` · tool: ${r.tools.join(', ')}` : '';
       const info = r.model ? `${r.inputTokens} token masuk, ${r.outputTokens} keluar · ${usd(r.costUsd, 6)} · ${(r.latencyMs / 1000).toFixed(1)} dtk${tools}` : 'Teks tetap, tanpa model';
       this.test.update((t) => [...t, { role: 'user', text: [file ? `📎 ${file.name}` : '', text].filter(Boolean).join('\n') }, { role: 'assistant', text: r.text, info }]);

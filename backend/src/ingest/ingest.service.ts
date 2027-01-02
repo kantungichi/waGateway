@@ -5,6 +5,7 @@ import { resolveFromRoot } from '../common/paths';
 import { isGroupJid, isLidJid, toPhoneJid } from '../common/phone';
 import { EventsService } from '../events/events.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActionsService } from '../school/actions.service';
 import { AgentService } from '../agent/agent.service';
 import { computeHumanPause } from '../rules/pause';
 import { SettingsService } from '../settings/settings.service';
@@ -35,6 +36,7 @@ export class IngestService implements OnModuleInit {
     private readonly settings: SettingsService,
     private readonly events: EventsService,
     private readonly agent: AgentService,
+    private readonly actions: ActionsService,
   ) {
     this.hd = new HdPairer(new PrismaHdStore(db));
   }
@@ -130,7 +132,10 @@ export class IngestService implements OnModuleInit {
 
     const recent = this.isRecent(m.timestamp);
     if (senderType === 'human_phone' && recent) await this.applyHumanPause(chat.id, 'human_phone');
-    if (senderType === 'contact' && recent) this.agent.enqueue(chat.id);
+    if (senderType !== 'contact' || !recent) return;
+    // FR-K6: `YA <kode>` diputuskan di sini, tanpa model, juga saat AI dijeda.
+    if (!isGroup && contact && (await this.actions.handleReply({ sessionId: m.sessionId, chatId: chat.id, contact, text: m.text }))) return;
+    this.agent.enqueue(chat.id);
   }
 
   private async handleReaction(m: IncomingMessage, message: proto.IMessage | undefined) {

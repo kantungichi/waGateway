@@ -236,8 +236,8 @@ button.ghost { border-color: transparent; }
 .add-session { margin-bottom: 16px; }
 .add-session label { min-width: 160px; }
 
-/* Menu lipat di bawah 1000px agar tautan tidak terlipat dua baris. */
-@media (max-width: 999px) {
+/* Menu lipat di bawah 1200px agar tautan tidak terlipat dua baris. */
+@media (max-width: 1199px) {
   .menu-btn { display: block; }
   .links { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 16px; z-index: 20; }
   .links a { padding: 10px 0; }
@@ -283,3 +283,5 @@ button.ghost { border-color: transparent; }
   .bubble { max-width: 86%; }
   .detail-pane { width: 100%; }
 }
+
+.log { margin-top: 16px; }
